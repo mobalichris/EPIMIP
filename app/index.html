@@ -19,7 +19,8 @@
 </div>
 <script src="lib/d3.min.js"></script>
 <script src="data/emip_data.js"></script>
-<script src="carte_cles.js"></script>
+<script>/* clés des fonds de carte : fichier propre à l'ordinateur de l'outil, absent de la version en ligne et jamais demandé depuis un autre appareil */
+if (["", "localhost", "127.0.0.1", "[::1]"].indexOf(location.hostname) >= 0) document.write('<script src="carte_cles.js"><\/script>');</script>
 <script src="emip.js"></script>
 </body>
 </html>

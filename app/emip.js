@@ -182,6 +182,13 @@ var FOND_ZMAX = {osm: 19, google: 20};
 var CARTES = {fond: "", vues: {}};             // fond affiché et vue (zoom, déplacement) de chaque carte, gardée tant que son cadrage de départ ne change pas
 function cleGoogle() { var c = root.EMIP_CLES; return c && typeof c.google === "string" && c.google.trim() ? c.google.trim() : ""; }      // clé Google Maps Platform, fournie par l'utilisateur dans app/carte_cles.js
 function pageFichier() { return !!root.location && root.location.protocol === "file:"; }      // page ouverte par double-clic : les serveurs de fonds de carte la refusent (aucune adresse d'origine)
+function lieuPage(loc) {                        // où la page est servie : "local" (cet ordinateur), "reseau" (partagée par un ordinateur du même réseau), "ligne" (version statique publiée sur Internet)
+  loc = loc || root.location;
+  if (!loc || loc.protocol === "file:") return "local";
+  var h = String(loc.hostname || "").toLowerCase();
+  if (h === "" || h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]") return "local";
+  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(h) || /\.local$/.test(h) || h.indexOf(".") < 0 ? "reseau" : "ligne";
+}
 function fondCourant(st) { return pageFichier() ? "" : st.fond === "osm" || ((st.fond === "google" || st.fond === "google_sat") && cleGoogle()) ? st.fond : ""; }
 function tuilesVisibles(v, zmax) {             // v : x = a + b × longitude, y = c − b × latitude de Mercator, fenêtre L × H, densité de pixels ; renvoie les tuiles à afficher et leur place
   var monde = 360 * v.b * (v.densite || 1), z = Math.max(0, Math.min(zmax, Math.round(Math.log(monde / 256) / Math.LN2))), n = Math.pow(2, z), cote = 360 * v.b / n;
@@ -202,7 +209,8 @@ function cleDossier(chemin) {                   // empreinte d'un dossier : barr
 }
 function choixFond(st) {                       // un seul choix pour toutes les cartes de l'outil
   var f = fondCourant(st), cle = cleGoogle(), fichier = pageFichier();
-  var h = '<div><div class="vm-kpi-l" style="margin-bottom:3px">Fond des cartes</div><div class="vm-choix">' + FONDS.filter(function (o) { return cle || o[0] !== "google_sat"; }).map(function (o) {
+  var ailleurs = lieuPage() !== "local";         // page vue depuis un autre appareil (partage, version en ligne) : sans clé, le fond Google n'est pas proposé, la clé se règle sur l'ordinateur de l'outil
+  var h = '<div><div class="vm-kpi-l" style="margin-bottom:3px">Fond des cartes</div><div class="vm-choix">' + FONDS.filter(function (o) { return cle || (o[0] !== "google_sat" && !(ailleurs && o[0] === "google")); }).map(function (o) {
     var sansCle = o[0] === "google" && !cle, aide = !o[0] ? "" : sansCle ? "google" : fichier ? "fichier" : "";      // fond impossible ici : le bouton reste cliquable et dit pourquoi, au lieu de rester muet
     return aide ? '<button type="button" data-etat="fondAide" data-valeur="' + aide + '" aria-pressed="false">' + esc(sansCle ? "Google (clé à fournir)" : o[1]) + "</button>"
       : '<button type="button" data-etat="fond" data-valeur="' + o[0] + '" aria-pressed="' + (o[0] === f) + '">' + esc(o[1]) + "</button>"; }).join("") + "</div>";
@@ -540,7 +548,7 @@ function apercu(D, st) {
     synthese = carte("Carte de synthèse" + (fondS ? " : cas confirmés, flux et points de contrôle" : ""), carteZones(D, {ids: ids, valeurs: fondS, libelle: "Cas confirmés", liens: liensS, points: pcCliquables(D, pts, st), accent: st.zone || null,
       legendeLiens: "En gris : les " + liensS.length + " flux de mobilité les plus forts (matrice de référence), amincis vers la zone d'arrivée."}) + pcFicheSous(D, st));
   }
-  h += '<div class="vm-grid2"><div class="vm-col">' + gauche + '</div><div class="vm-col">' + synthese + carte("État des modules", tableModules(D, "modules")) + "</div></div>";
+  h += synthese ? '<div class="vm-grid2"><div class="vm-col">' + gauche + '</div><div class="vm-col">' + synthese + "</div></div>" : '<div class="vm-col">' + gauche + "</div>";      // le tableau « État des modules » a été retiré de cet onglet (demande du 19/12)
   return h + note("Seules des valeurs calculées à partir des données reçues sont affichées. Une case « Non calculé » signale un module qui n'a pas encore tourné : elle n'est remplacée par aucune estimation.");
 }
 
@@ -2822,11 +2830,14 @@ function controle(D, st) {
 }
 var SECTIONS = {controle: controle, apercu: apercu, population: population, reseau: reseau, mobilite: mobilite, hubs: hubs, epidemio: epidemio, risque: risque, surveillance: surveillance, suivi: suivi, donnees: donnees};
 function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", matrix: null, mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", hubVue: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: ""}; }
-function pied(D) {
+function pied(D, lieu) {
   var g = new Date(D.meta.generated_at), deux = function (n) { return String(n).padStart(2, "0"); };          // heure locale de l'ordinateur qui affiche la page
+  var ou = {local: "outil local : aucune donnée de l'outil ne quitte cet ordinateur ; un fond de carte OpenStreetMap ou Google, s'il est choisi, est chargé depuis Internet",
+            reseau: "outil partagé sur le réseau local par l'ordinateur qui l'héberge : ses chiffres ne sortent pas de ce réseau ; le fond de carte OpenStreetMap, s'il est choisi, est chargé depuis Internet",
+            ligne: "version en ligne, statique : les chiffres sont ceux de la date de préparation et ne changent qu'à la publication suivante ; le fond de carte OpenStreetMap, s'il est choisi, est chargé depuis Internet"}[lieu || lieuPage()];
   var prepare = isNaN(g) ? String(D.meta.generated_at || "") : g.getDate() + " " + MOIS[g.getMonth()] + " " + g.getFullYear() + " à " + deux(g.getHours()) + " h " + deux(g.getMinutes());
   return "Données au " + esc(D.meta.data_date_fr || "date non renseignée") + " · page préparée le " + esc(prepare)
-    + " · outil local : aucune donnée de l'outil ne quitte cet ordinateur ; un fond de carte OpenStreetMap ou Google, s'il est choisi, est chargé depuis Internet · sources : GRID3, Meta Data for Good, OpenStreetMap, Flowminder, DHIS2.";
+    + " · " + ou + " · sources : GRID3, Meta Data for Good, OpenStreetMap, Flowminder, DHIS2.";
 }
 function rendre(D, st) {
   if (st.tab === "population") { st.tab = "reseau"; st.resMode = "population"; }      // ancienne adresse de l'onglet Population : il est devenu un sous-bouton de l'onglet Réseau
@@ -3094,7 +3105,7 @@ function demarrer() {
   afficher();
 }
 
-var api = {odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
+var api = {tableModules: tableModules, lieuPage: lieuPage, pied: pied, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
 root.EMIP_PAGE = api;
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 if (root.document) { if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", demarrer); else demarrer(); }

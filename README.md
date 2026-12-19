@@ -7,8 +7,10 @@ surveillance épidémiologique pour huit provinces de la RDC.
 - Architecture technique et état d'avancement : `documentation/architecture.md`
 - Méthodes de calcul : `documentation/methodology.md`
 
-Ces deux derniers documents citent des résultats : ils restent sur l'ordinateur de travail et ne sont pas dans le dépôt GitHub.
-Le dépôt ne contient que le code : aucune donnée (voir « Dépôt GitHub » plus bas).
+Deux versions de l'outil (voir « Version statique sur GitHub » plus bas) : la version dynamique, ce projet complet, reste sur
+l'ordinateur de travail et recalcule à partir des données ; la version statique — la page avec ses chiffres figés à la dernière
+préparation — est publiée sur GitHub et s'ouvre par un lien. Les deux derniers documents ci-dessus sont des documents de
+travail : ils restent sur l'ordinateur.
 
 ## État
 
@@ -52,30 +54,56 @@ manque. Il écrit `data/raw/manifest.json` (provenance de chaque fichier) et
 | `data/raw/epidemiological/` | Linelists ou fichiers agrégés (CSV, Excel) |
 | `data/raw/geographic/surveillance/` | Points de contrôle et services existants |
 
-## Dépôt GitHub : la version sans données
+## Version statique sur GitHub
+
+Décision du 19 décembre 2026 : GitHub reçoit la **version statique** de l'outil — la page, ses chiffres et le code — et la
+version dynamique reste sur l'ordinateur. Le dépôt est public : tout ce qui s'y trouve est lisible par tout le monde.
+
+Après chaque mise à jour des données (dans le terminal de PyCharm, avec le Python du projet) :
 
 ```
-python scripts/preparer_depot.py            # écrit le dossier « EPIMIP », à côté du dossier du projet
-python scripts/preparer_depot.py --liste    # montre ce qui partirait, sans rien écrire
-python scripts/preparer_depot.py --sortie CHEMIN   # écrit dans un autre dossier, par exemple un clone du dépôt
+python -m src.monitoring.dashboard_export --no-open   # prépare les chiffres de la page (app/data/)
+python scripts/preparer_depot.py                      # refait la version statique dans le dossier « EPIMIP », à côté du projet
+cd ../EPIMIP
+git add .
+git commit -m "Mise à jour des données"
+git push                                              # la version en ligne s'actualise en quelques minutes
 ```
 
-La commande copie uniquement le code (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.env.example`,
-`Ouvrir EMIP.command`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`), `config/`, `src/`,
-`scripts/`, `tests/`, le cahier des charges et les notices des dossiers vides. Restent sur l'ordinateur : tout `data/`
-(liste linéaire, liste des alertes, classeurs, rasters, résultats), `app/data/` (comptes préparés pour la page), `logs/`,
-`.env`, `app/carte_cles.js` (clé Google ; le dépôt reçoit le modèle vide `app/carte_cles.exemple.js`), les images de
-`app/assets/`, `documentation/methodology.md` et `documentation/architecture.md`, l'ancienne interface.
+Autres formes : `python scripts/preparer_depot.py --liste` (montre ce qui partirait, sans rien écrire), `--sans-chiffres` (le code
+seul, aucun chiffre), `--sortie CHEMIN` (autre dossier). `python scripts/controle_confidentialite.py` lance seul le contrôle des noms.
 
-Chaque fichier est contrôlé avant la copie (type, taille, texte lisible, ni clé ni mot de passe) ; un fichier de code qui
-échoue arrête tout, sans rien écrire. Le dossier écrit est relu à la fin : un fichier qui s'y trouverait sans faire partie
-de la version est signalé. La commande ne supprime rien et n'appelle pas git : l'envoi au dépôt se fait ensuite à la main,
-depuis le dossier écrit. Le `.gitignore` du projet écarte les mêmes fichiers, au cas où git serait lancé dans le dossier du
-projet lui-même.
+Lien à partager : une fois GitHub Pages activé dans les réglages du dépôt (branche `main`, dossier racine), la version statique
+s'ouvre à `https://<compte>.github.io/<dépôt>/` ; le fichier `index.html` de la racine conduit à `app/index.html`. La page en
+ligne dit dans son pied de page qu'elle est statique et donne la date de préparation de ses chiffres.
 
-Après un clonage du dépôt : installer les paquets, déposer ses propres données dans `data/raw/`, lancer les modules puis
-`python -m src.monitoring.dashboard_export`. Pour le fond Google, copier `app/carte_cles.exemple.js` en `app/carte_cles.js`
-et y inscrire sa clé ; sans ce fichier, l'outil fonctionne, le bouton Google reste inactif.
+Ce qui part (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `Ouvrir EMIP.command`,
+`Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`), `config/`,
+`src/`, `scripts/`, `tests/`, le cahier des charges, et les chiffres préparés pour la page : `app/data/emip_data.js`,
+`app/data/reseau/`, `app/data/od/` (comptes par zone, aire de santé, semaine et point de contrôle ; cartes par zone ; flux).
+
+Ce qui ne part jamais : tout `data/` (liste linéaire, liste nominative des alertes, classeurs, rasters, résultats), `logs/`, `.env`,
+`app/carte_cles.js` (clé Google ; le dépôt reçoit le modèle vide `app/carte_cles.exemple.js`), les images de `app/assets/`,
+`documentation/methodology.md` et `documentation/architecture.md`, l'ancienne interface.
+
+Contrôles faits avant d'écrire ; un seul échec arrête tout, sans rien écrire :
+
+- chaque fichier : type attendu, taille, texte lisible, ni clé Google, ni jeton, ni mot de passe de base de données ;
+- chiffres de la page : seuls les fichiers attendus de `app/data/`, sans intitulé de colonne nominative ni numéro de téléphone ;
+- listes nominatives : les noms de personnes, téléphones et numéros d'identification de la liste linéaire et de la liste des
+  alertes aux points sont relus sur place et cherchés dans les chiffres de la page ; aucun ne doit s'y trouver. Une valeur de la
+  colonne du nom qui est en fait un nom de lieu, de point ou un libellé connus n'est pas comptée (son nombre est affiché). Ce
+  contrôle demande pandas : sans lui, la version statique n'est pas écrite ;
+- le dossier écrit est relu à la fin : un fichier qui s'y trouverait sans faire partie de la version est signalé.
+
+La commande ne supprime rien et n'appelle pas git : l'envoi reste un geste fait à la main, depuis le dossier écrit. Le
+`.gitignore` du projet continue d'écarter les données et les chiffres, au cas où git serait lancé dans le dossier du projet
+lui-même ; celui de la version statique laisse passer les seuls chiffres de la page.
+
+Après un clonage du dépôt : la page fonctionne telle quelle avec les chiffres publiés (`index.html`). Pour recalculer : installer
+les paquets, déposer ses propres données dans `data/raw/`, lancer les modules puis `python -m src.monitoring.dashboard_export`.
+Pour le fond Google, copier `app/carte_cles.exemple.js` en `app/carte_cles.js` et y inscrire sa clé ; sans ce fichier, l'outil
+fonctionne, le bouton Google reste inactif.
 
 ## Organisation
 
@@ -87,7 +115,7 @@ data/outputs/   résultats et exports
 src/            modules analytiques (un dossier par domaine)
 api/            API FastAPI
 app/            interface : page locale (index.html)
-scripts/        outils (diagnostic, lanceur local de la page, préparation de la version pour GitHub)
+scripts/        outils (diagnostic, lanceur local de la page, version statique pour GitHub, contrôle des noms avant publication)
 tests/          tests unitaires et fonctionnels
 documentation/  cahier des charges, architecture, méthodes, dictionnaire de données
 ```
@@ -105,6 +133,25 @@ L'interface est une page locale, sans paquet à installer. Deux façons de l'ouv
 - un double-clic sur `app/index.html` : tout fonctionne sans connexion, cartes dynamiques comprises, mais sans fond de carte
   (OpenStreetMap refuse les pages ouvertes directement depuis un fichier). Les boutons « OpenStreetMap » et « Google » y restent
   cliquables : ils affichent alors pourquoi le fond ne peut pas venir et quoi faire.
+
+Partager l'outil avec des collègues **du même réseau** (le Wi-Fi ou le câble du bureau) : un double-clic sur `Partager EMIP.command`
+(ou `python3 scripts/serveur_local.py --partage`). La fenêtre du Terminal affiche le lien à leur donner, de la forme
+`http://192.168.x.x:8765/index.html?acces=…` : ils l'ouvrent dans leur navigateur, sans rien installer, et voient l'outil avec ses
+chiffres, servi par cet ordinateur. À savoir :
+
+- l'adresse `http://127.0.0.1:…` ne se partage pas : sur chaque ordinateur, elle désigne cet ordinateur-là. Le lien à donner est
+  celui que la fenêtre affiche, avec l'adresse de l'ordinateur sur le réseau ;
+- le lien ne marche que pour les appareils du même réseau, tant que la fenêtre reste ouverte et que l'ordinateur reste allumé et
+  relié à ce réseau. Ailleurs (autre bureau, autre ville, Internet), il ne mène nulle part. Si l'adresse de l'ordinateur change
+  (autre réseau, autre jour), la fenêtre affiche le nouveau lien ;
+- un autre appareil n'entre qu'avec le code contenu dans le lien (`?acces=…`) ; sans lui, il reçoit « Accès réservé ». Le code est
+  gardé dans `logs/partage_acces.txt` et reste le même d'un lancement à l'autre ; `python3 scripts/serveur_local.py --partage
+  --nouveau-code` le change, et l'ancien lien ne marche plus. Ce code écarte les curieux du réseau ; ce n'est pas une protection
+  forte (la liaison n'est pas chiffrée) : qui a le lien voit tout le tableau de bord, il ne se donne qu'aux personnes autorisées ;
+- la clé Google de `app/carte_cles.js` n'est jamais transmise aux autres appareils (ils ont le fond OpenStreetMap, pas le fond
+  Google) ; la fenêtre signale chaque appareil qui entre ou qui est refusé ;
+- au premier lancement, macOS peut demander d'autoriser les connexions entrantes pour Python : répondre « Autoriser », sinon les
+  collègues n'atteignent pas l'ordinateur. `Ouvrir EMIP.command` reste sans partage : lui n'écoute que cet ordinateur.
 
 Tant que la fenêtre du lanceur reste ouverte, un double-clic sur `app/index.html` conduit de lui-même à l'adresse locale (la page
 retrouve le lanceur de son propre dossier), et `python -m src.monitoring.dashboard_export` ouvre aussi la page à cette adresse.
@@ -204,6 +251,6 @@ La page ne contient que des comptes par zone, par aire et par semaine : la liste
 `data/raw`, et aucun nom, téléphone ni adresse n'est écrit dans `app/data/emip_data.js`.
 
 Fichiers : `app/index.html`, `app/emip.css`, `app/emip.js`, `app/carte_cles.js` (clé Google, facultative), `app/lib/d3.min.js` (D3 7.9, copie locale),
-`Ouvrir EMIP.command` et `scripts/serveur_local.py` (ouverture de la page sur une adresse de cet ordinateur),
+`Ouvrir EMIP.command`, `Partager EMIP.command` et `scripts/serveur_local.py` (ouverture de la page sur une adresse de cet ordinateur, partage sur son réseau),
 `src/monitoring/dashboard_data.py` (lecture des résultats), `src/monitoring/dashboard_export.py` (préparation
 des données), `src/utils/gpkg_light.py` (lecture des limites et des points sans bibliothèque géospatiale).

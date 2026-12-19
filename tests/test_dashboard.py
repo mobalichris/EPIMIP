@@ -269,6 +269,13 @@ def test_page_rendue_sans_defaut(tmp_path):
     assert k["dossiers"][0] == k["dossiers"][1] == k["dossiers"][4] and k["dossiers"][2] == k["dossiers"][3] and k["dossiers"][0] != k["dossiers"][2]      # barre finale, casse et écriture Windows indifférentes
     assert k["dossiers"][0] == lanceur.empreinte("/users/x/emip app") and k["dossiers"][2] == lanceur.empreinte("c:/users/élodie/emip app")
     assert (k["fondSansCle"], k["fondOsm"], k["fondInconnu"]) == ("", "osm", "") and "chargé depuis Internet" in k["pied"]
+    # le pied de page dit vrai selon l'endroit d'où la page est servie : cet ordinateur, le réseau local (partage), Internet (version statique publiée)
+    assert k["lieux"] == ["local", "local", "local", "local", "reseau", "reseau", "reseau", "ligne", "reseau", "ligne"]
+    coquille = (RACINE / "app" / "index.html").read_text(encoding="utf-8")                 # le fichier des clés n'est demandé que sur l'ordinateur de l'outil, avant emip.js
+    assert '<script src="carte_cles.js"></script>' not in coquille and 'location.hostname' in coquille and coquille.index("carte_cles.js") < coquille.index('src="emip.js"')
+    assert k["pied"] == k["pieds"][0] and "aucune donnée de l'outil ne quitte cet ordinateur" in k["pieds"][0]
+    assert "partagé sur le réseau local" in k["pieds"][1] and "ne quitte cet ordinateur" not in k["pieds"][1]
+    assert "version en ligne, statique" in k["pieds"][2] and "ne quitte cet ordinateur" not in k["pieds"][2] and all("chargé depuis Internet" in p and "page préparée le" in p for p in k["pieds"])
     assert b["placer"]["calcule"] is False and b["placer"]["canevas"] is False and (b["placer"]["sousBoutons"] == [] or b["placer"]["note"].startswith("Analyse non calculée"))
     # Population : plus d'onglet à part ; c'est un sous-bouton de l'onglet Réseau, et l'ancienne adresse de l'onglet y conduit
     sp = b["sousPopulation"]
@@ -282,6 +289,12 @@ def test_page_rendue_sans_defaut(tmp_path):
     assert b["total"]["alerts"] == attendu and b["total"]["cases"] == sum((10 + i) // 4 + 1 + 5 for i in range(11)) and b["soins"] == {"adm": 6, "sorties": 4}
     for onglet in ("reseau", "hubs", "risque"):
         assert "Non calculé" in b["textes"][onglet] and "vm-vide" in b["textes"][onglet]
+    # Vue d'ensemble : le tableau « État des modules » n'y est plus (demande du 19/12) ; le reste de l'onglet est en place,
+    # et les onglets non calculés gardent leur tableau « État des modules concernés »
+    apercu = b["textes"]["apercu"]
+    assert b["modulesApercu"] is False and "État des modules" not in apercu and "<table" not in apercu
+    assert "Alertes notifiées par semaine" in apercu and "Cas confirmés par semaine" in apercu and "Carte de synthèse" in apercu and "Seules des valeurs calculées" in apercu
+    assert all("État des modules concernés" in b["textes"][onglet] for onglet in ("reseau", "hubs", "risque"))
     assert "Contrôle non lancé" in b["textes"]["population"] and "non disponible" in b["textes"]["population"]        # zone sans population : grisée, pas à zéro
     assert "Classification non reconnue" not in b["textes"]["epidemio"]
     assert b["points"] == [["Poste A", "Bunia", "Ituri"], ["Poste B", None, None], ["Poste C", "Beni", "Nord-Kivu"], ["Poste D", None, None]]

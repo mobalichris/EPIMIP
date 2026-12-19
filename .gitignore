@@ -9,8 +9,6 @@ data/*
 !data/LISEZMOI.txt
 
 # Données préparées pour la page (comptes par zone, aire et semaine ; cartes par zone)
-app/data/*
-!app/data/LISEZMOI.txt
 
 # Images déposées par l'utilisateur (emblème, logo)
 app/assets/*

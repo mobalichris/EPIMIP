@@ -69,7 +69,11 @@ for (const onglet of ONGLETS) {
       if (/\bNaN\b|undefined|\[object Object\]|Infinity/.test(r[partie])) bilan.defauts.push(onglet + "/" + partie + "/" + JSON.stringify(e));
     }
     if (!Object.keys(e).length) bilan.textes[onglet] = r.page;
-    if (!Object.keys(e).length && onglet === "apercu") { bilan.entete = r.entete; bilan.csv = page.csv("modules").split("\n").length; }
+    if (!Object.keys(e).length && onglet === "apercu") {
+      bilan.entete = r.entete;
+      bilan.modulesApercu = /État des modules/.test(r.page);                    // retiré de la Vue d'ensemble le 19/12 : doit rester absent
+      page.tableModules(D, "modules"); bilan.csv = page.csv("modules").split("\n").length;      // l'export CSV, vérifié sur le tableau des modules construit à part
+    }
   }
 }
 if (D.epi) {
@@ -288,7 +292,11 @@ bilan.dynamique = (() => {
           plan: [pm.point([10, 1]), pm.point([12, -1]), pm.point([11, 0])], fondSansCle: page.fondCourant({fond: "google"}), fondOsm: page.fondCourant({fond: "osm"}), fondInconnu: page.fondCourant({fond: "autre"}),
           aideSans: aide({}), aideGoogle: aide({fondAide: "google"}), aideFichier: aide({fondAide: "fichier"}), aideDonnees: page.rendre(D, Object.assign(page.etatInitial(), {tab: "donnees", fondAide: "fichier"})).page.indexOf("vm-aide") >= 0,
           empreintes: ["", "a", "foobar"].map(page.empreinte), dossiers: ["/Users/x/EMIP app", "/Users/x/EMIP app/", "/C:/Users/Élodie/EMIP app/", "C:\\Users\\Élodie\\EMIP app", "/Users/X/emip APP"].map(page.cleDossier), sondes: page.SONDES,
-          pied: page.rendre(D, page.etatInitial()).pied};
+          pied: page.rendre(D, page.etatInitial()).pied,
+          lieux: [null, {protocol: "file:", hostname: ""}, {protocol: "http:", hostname: "127.0.0.1"}, {protocol: "http:", hostname: "localhost"}, {protocol: "http:", hostname: "192.168.1.20"},
+                  {protocol: "http:", hostname: "10.0.0.7"}, {protocol: "http:", hostname: "172.20.3.4"}, {protocol: "http:", hostname: "172.40.3.4"}, {protocol: "http:", hostname: "macbook-pro.local"},
+                  {protocol: "https:", hostname: "mobalichris.github.io"}].map((l) => page.lieuPage(l)),
+          pieds: ["local", "reseau", "ligne"].map((l) => page.pied(D, l))};
 })();
 // risque : « Où placer les points de contrôle », carte à couches cochables et tableau des emplacements pesés par les cas récents
 bilan.placer = (() => {
