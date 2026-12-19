@@ -13,6 +13,7 @@ CLE = "AI" + "za" + "Sy" + "B" * 33                              # fabriquée ic
 JETON = "gh" + "p_" + "a1" * 20
 ADRESSE = "postgresql+psycopg://emip:" + "%s" + "@localhost:5432/emip"                        # le mot de passe factice est ajouté à l'exécution
 NUMERO = "09" + "91234567"                                        # numéro factice, assemblé ici
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + b"\x00" * 17                       # début d'une image PNG : assez pour le contrôle
 LISTE = ('"MVE - Nom, post nom et prénom du cas ",MVE - N° Téléphone ,MVE-N-Numéro d’identification de l’alerte\n'
          "Fictif Alpha Bravo,%s,AL-2026-0001\nFictive Charlie Delta,,AL-2026-0002\n" % NUMERO)
 
@@ -38,7 +39,7 @@ def projet(tmp: Path) -> Path:
         "app/data/notes.txt": "CONTENU-IMPREVU\n", "app/data/reseau/index.json": '{"CONTENU-INDEX": 1}\n',
         # --- ce qui doit rester sur l'ordinateur
         ".env": "EMIP_DATABASE_URL=" + ADRESSE % "vraimotdepasse" + "\n",
-        "app/carte_cles.js": 'window.EMIP_CLES = {\n  google: "%s"\n};\n' % CLE, "app/assets/embleme.png": "CONTENU-IMAGE\n",
+        "app/carte_cles.js": 'window.EMIP_CLES = {\n  google: "%s"\n};\n' % CLE, "app/assets/google_logo.png": "CONTENU-IMAGE\n",
         "data/LISTE LINEAIRE ALERTE POE.xlsx.txt": "CONTENU-CLASSEUR\n", "data/raw/epidemiological/LINELIST_01012026.csv": LISTE,
         "data/friction.tif": "CONTENU-RASTER\n", "logs/import.log": "CONTENU-JOURNAL\n", "documentation/methodology.md": "CONTENU-RESULTATS\n",
         "documentation/architecture.md": "CONTENU-RESULTATS\n", "_a_supprimer/app.py": "CONTENU-ANCIEN\n", "collecte_donnees_mobilite.py": "CONTENU-ANCIEN\n",
@@ -48,13 +49,14 @@ def projet(tmp: Path) -> Path:
         chemin = racine / relatif
         chemin.parent.mkdir(parents=True, exist_ok=True)
         chemin.write_text(texte, encoding="utf-8")
+    (racine / "app/assets/embleme.png").write_bytes(PNG)                                             # l'emblème de l'en-tête : la seule image qui part
     os.chmod(racine / "Ouvrir EMIP.command", 0o755)
     return racine
 
 
 CODE = sorted([
     "README.md", "requirements.txt", ".gitignore", ".env.example", "Ouvrir EMIP.command", "Partager EMIP.command", "index.html", "app/index.html",
-    "app/emip.js", "app/emip.css", "app/lib/d3.min.js", "app/carte_cles.exemple.js", "app/assets/LISEZMOI.txt", "app/data/LISEZMOI.txt", "data/LISEZMOI.txt",
+    "app/emip.js", "app/emip.css", "app/lib/d3.min.js", "app/carte_cles.exemple.js", "app/assets/LISEZMOI.txt", "app/assets/embleme.png", "app/data/LISEZMOI.txt", "data/LISEZMOI.txt",
     "documentation/cahier_des_charges.md", "config/provinces.yaml", "config/unit_aliases.csv", "src/__init__.py", "src/module.py",
     "scripts/__init__.py", "scripts/preparer_depot.py", "tests/test_module.py", "tests/render_page.cjs",
 ])
@@ -64,7 +66,7 @@ JAMAIS = (CLE, "vraimotdepasse", "Fictif Alpha", NUMERO, "AL-2026-0001", "CONTEN
 
 
 def tout(sortie: Path) -> str:
-    return b"".join((sortie / r).read_bytes() for r in depot._contenu(sortie)).decode("utf-8")
+    return b"".join((sortie / r).read_bytes() for r in depot._contenu(sortie)).decode("utf-8", errors="replace")
 
 
 def git_prend(dossier: Path, chemin: str) -> bool:
@@ -79,7 +81,7 @@ def test_version_statique_la_page_part_avec_ses_chiffres(tmp_path):
     sortie = tmp_path / "EPIMIP"
     assert bilan["sortie"] == sortie.resolve() and bilan["ecrit"] and bilan["chiffres"] and not bilan["bloquants"] and not bilan["suspects"]
     assert bilan["copies"] == STATIQUE and depot._contenu(sortie) == STATIQUE and bilan["donnees"] == CHIFFRES    # rien d'autre dans le dossier écrit
-    for relatif in CHIFFRES + ["src/module.py", "index.html"]:
+    for relatif in CHIFFRES + ["src/module.py", "index.html", "app/assets/embleme.png"]:
         assert (sortie / relatif).read_bytes() == (racine / relatif).read_bytes()
     assert (sortie / ".nojekyll").read_bytes() == b"" and os.access(sortie / "Ouvrir EMIP.command", os.X_OK)
     for interdit in JAMAIS:                                                                           # ni donnée brute, ni clé, ni mot de passe, ni nom, ni téléphone
@@ -93,7 +95,7 @@ def test_version_statique_la_page_part_avec_ses_chiffres(tmp_path):
                                                "documentation/architecture.md", "_a_supprimer", "collecte_donnees_mobilite.py"]
     assert sorted(c for c, _, bloquant in bilan["refuses"] if not bloquant) == ["app/data/notes.txt", "src/classeur_oublie.xlsx", "tests/essai.json"]
     texte = depot.compte_rendu(bilan)
-    assert "Version statique" in texte and "28 fichiers" in texte and "PUBLIÉS avec la version : 3 fichiers" in texte
+    assert "Version statique" in texte and "29 fichiers" in texte and "PUBLIÉS avec la version : 3 fichiers" in texte
     assert "aucun dans les 3 fichiers de données de la page" in texte and "aucune donnée brute, aucune clé, aucun mot de passe" in texte
     assert all(interdit not in texte for interdit in JAMAIS)
     # le projet n'a pas bougé
@@ -109,7 +111,7 @@ def test_version_statique_git_prend_les_chiffres_mais_rien_de_brut(tmp_path):
         pytest.skip("git init impossible ici")
     assert all(git_prend(sortie, c) for c in STATIQUE)                                                # « git add . » prend toute la version, chiffres compris
     assert not any(git_prend(sortie, c) for c in (".env", "app/carte_cles.js", "data/LINELIST_16122026.csv", "data/classeur.xlsx", "logs/import.log",
-                                                    "app/assets/embleme.png", "ailleurs/export.csv", "documentation/methodology.md"))
+                                                    "app/assets/google_logo.png", "app/assets/autre.png", "ailleurs/export.csv", "documentation/methodology.md"))
 
 
 def test_version_sans_chiffres_seul_le_code_part(tmp_path):
@@ -122,7 +124,7 @@ def test_version_sans_chiffres_seul_le_code_part(tmp_path):
         assert interdit not in tout(sortie)
     assert "app/data" in [c for c, _ in bilan["laisses"]]
     texte = depot.compte_rendu(bilan)
-    assert "Version sans chiffres (code seul)" in texte and "24 fichiers" in texte and "PUBLIÉS" not in texte
+    assert "Version sans chiffres (code seul)" in texte and "25 fichiers" in texte and "PUBLIÉS" not in texte
     # une version statique écrite auparavant au même endroit : ses chiffres sont signalés, pas supprimés
     depot.preparer(racine)
     bilan = depot.preparer(racine, chiffres=False)
@@ -205,6 +207,21 @@ def test_un_secret_dans_le_code_arrete_tout(tmp_path, relatif, contenu, raison):
         assert texte.startswith("Version non écrite") and relatif in texte and CLE not in texte and JETON not in texte
 
 
+def test_seul_l_embleme_part_comme_image(tmp_path):
+    racine = projet(tmp_path)
+    (racine / "app/assets/embleme.png").write_text("ceci n'est pas une image", encoding="utf-8")
+    bilan = depot.preparer(racine)
+    assert bilan["bloquants"] == [("app/assets/embleme.png", "n'est pas une image PNG")] and not (tmp_path / "EPIMIP").exists()
+    (racine / "app/assets/embleme.png").unlink()                                                     # sans emblème : la version s'écrit, l'en-tête sera sans image
+    bilan = depot.preparer(racine)
+    assert bilan["ecrit"] and "app/assets/embleme.png" not in bilan["copies"] and not (tmp_path / "EPIMIP/app/assets/embleme.png").exists()
+    assert depot.controler_image("app/assets/google_logo.png", PNG) == "image non prévue dans le dépôt"
+    assert depot.controler_image("app/assets/embleme.png", PNG, taille=depot.TAILLE_MAX_IMAGE + 1).startswith("image trop grosse")
+    (tmp_path / "EPIMIP/app/assets/google_logo.png").write_bytes(PNG)                                # une autre image restée dans le dossier de sortie : signalée
+    bilan = depot.preparer(racine)
+    assert bilan["en_trop"] == ["app/assets/google_logo.png"] and [c for c, _ in bilan["suspects"]] == ["app/assets/google_logo.png"]
+
+
 def test_fichier_binaire_ou_lien_refuse(tmp_path):
     racine = projet(tmp_path)
     (racine / "src/module.py").write_bytes(b"PK\x03\x04\x00\x00classeur renomme")
@@ -261,7 +278,7 @@ def test_le_vrai_projet_passe_le_controle():
     etat = depot.lister(RACINE)
     assert [(c, r) for c, r, bloquant in etat["refuses"] if bloquant] == []
     retenus = sorted(etat["retenus"])
-    for attendu in ("app/emip.js", "index.html", "scripts/preparer_depot.py", "scripts/controle_confidentialite.py", "tests/test_preparer_depot.py", "Partager EMIP.command"):
+    for attendu in ("app/emip.js", "app/assets/embleme.png", "index.html", "scripts/preparer_depot.py", "scripts/controle_confidentialite.py", "tests/test_preparer_depot.py", "Partager EMIP.command"):
         assert attendu in retenus
     for relatif in retenus:
         assert relatif in depot.NOTICES or not relatif.startswith(("data/", "app/data/", "logs/"))
@@ -279,11 +296,11 @@ def test_gitignore_protege_le_dossier_du_projet(tmp_path):
         pytest.skip("git init impossible ici")
     ignores = ["data/LISTE LINEAIRE ALERTE POE.xlsx", "data/raw/epidemiological/LINELIST_16122026.csv", "data/processed/epidemiological/cas.parquet",
                "data/friction.tif", "data/outputs/resultats.json", "app/data/emip_data.js", "app/data/od/zone.js", "app/data/reseau/zone.js",
-               "logs/import.log", "logs/environment_report.json", "logs/partage_acces.txt", ".env", "app/carte_cles.js", "app/assets/embleme.png", "app/assets/google_logo.png",
+               "logs/import.log", "logs/environment_report.json", "logs/partage_acces.txt", ".env", "app/carte_cles.js", "app/assets/autre_image.png", "app/assets/google_logo.png",
                "_a_supprimer/app.py", "documentation/methodology.md", "documentation/architecture.md", "collecte_donnees_mobilite.py",
                "ailleurs/classeur.xlsx", "src/couche.gpkg", "export.csv", "src/__pycache__/a.pyc", ".DS_Store"]
     gardes = ["README.md", "index.html", "src/network/road_network.py", "config/unit_aliases.csv", "config/provinces.yaml", "data/LISEZMOI.txt", "app/data/LISEZMOI.txt",
-              "app/assets/LISEZMOI.txt", "app/carte_cles.exemple.js", "app/emip.js", ".env.example", "tests/render_page.cjs", "Ouvrir EMIP.command", "Partager EMIP.command",
+              "app/assets/LISEZMOI.txt", "app/assets/embleme.png", "app/carte_cles.exemple.js", "app/emip.js", ".env.example", "tests/render_page.cjs", "Ouvrir EMIP.command", "Partager EMIP.command",
               "documentation/cahier_des_charges.md"]
     assert [c for c in ignores if git_prend(tmp_path, c)] == []
     assert [c for c in gardes if not git_prend(tmp_path, c)] == []

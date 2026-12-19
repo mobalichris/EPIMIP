@@ -9,6 +9,7 @@ h1,h2,h3{margin:0 0 6px;line-height:1.25}
 .vm-logo{height:92px;width:92px;object-fit:contain;flex:none}
 .vm-eyebrow{font-size:12px;font-weight:700;letter-spacing:.09em;color:var(--blue);text-transform:uppercase}
 .vm-title{font-family:var(--serif);font-weight:400;font-size:clamp(26px,3.6vw,40px);line-height:1.1;color:var(--title);margin:4px 0 6px;text-wrap:balance}
+.vm-title-l{display:block}
 .vm-sub{margin:0;color:var(--muted);font-size:15px}
 .vm-bar{height:5px;background:linear-gradient(90deg,#1f6fe0 0 33.3%,var(--red) 33.3% 66.6%,var(--yellow) 66.6% 100%)}
 .vm-nav{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);padding:0 8px}

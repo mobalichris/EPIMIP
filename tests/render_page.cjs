@@ -71,6 +71,7 @@ for (const onglet of ONGLETS) {
     if (!Object.keys(e).length) bilan.textes[onglet] = r.page;
     if (!Object.keys(e).length && onglet === "apercu") {
       bilan.entete = r.entete;
+      bilan.enteteLogo = page.rendre(Object.assign({}, D, {meta: Object.assign({}, D.meta, {logo: "assets/embleme.png"})}), page.etatInitial()).entete;   // avec l'emblème déposé
       bilan.modulesApercu = /État des modules/.test(r.page);                    // retiré de la Vue d'ensemble le 19/12 : doit rester absent
       page.tableModules(D, "modules"); bilan.csv = page.csv("modules").split("\n").length;      // l'export CSV, vérifié sur le tableau des modules construit à part
     }

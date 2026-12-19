@@ -464,8 +464,10 @@ function pointsSel(D, st) {
 /* ---------------------------------------------------------------- en-tête, onglets, filtres */
 function enTete(D) {
   var m = D.meta;
-  return (m.logo ? '<img class="vm-logo" src="' + esc(m.logo) + '" alt="">' : "")
-    + '<div><div class="vm-eyebrow">' + esc(m.surtitle) + '</div><h1 class="vm-title">' + esc(m.title) + '</h1><p class="vm-sub">' + esc(m.subtitle)
+  var lignes = String(m.title || "").split(" : ");        // « Système de Gestion de l'Incident MVE 17 : Epidemic Mobility Intelligence Platform » : une ligne par partie
+  return (m.logo ? '<img class="vm-logo" src="' + esc(m.logo) + '" alt="Sceau de la Présidence de la République">' : "")
+    + '<div><div class="vm-eyebrow">' + esc(m.surtitle) + '</div><h1 class="vm-title">'
+    + lignes.map(function (l) { return '<span class="vm-title-l">' + esc(l) + "</span>"; }).join("") + '</h1><p class="vm-sub">' + esc(m.subtitle)
     + (m.data_date_fr ? " · " + esc(m.data_date_fr) : "") + "</p></div>";
 }
 function onglets(st) {

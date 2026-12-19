@@ -78,12 +78,13 @@ s'ouvre à `https://<compte>.github.io/<dépôt>/` ; le fichier `index.html` de 
 ligne dit dans son pied de page qu'elle est statique et donne la date de préparation de ses chiffres.
 
 Ce qui part (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `Ouvrir EMIP.command`,
-`Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`), `config/`,
+`Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`, le sceau de
+l'en-tête `app/assets/embleme.png`), `config/`,
 `src/`, `scripts/`, `tests/`, le cahier des charges, et les chiffres préparés pour la page : `app/data/emip_data.js`,
 `app/data/reseau/`, `app/data/od/` (comptes par zone, aire de santé, semaine et point de contrôle ; cartes par zone ; flux).
 
 Ce qui ne part jamais : tout `data/` (liste linéaire, liste nominative des alertes, classeurs, rasters, résultats), `logs/`, `.env`,
-`app/carte_cles.js` (clé Google ; le dépôt reçoit le modèle vide `app/carte_cles.exemple.js`), les images de `app/assets/`,
+`app/carte_cles.js` (clé Google ; le dépôt reçoit le modèle vide `app/carte_cles.exemple.js`), les autres images de `app/assets/`,
 `documentation/methodology.md` et `documentation/architecture.md`, l'ancienne interface.
 
 Contrôles faits avant d'écrire ; un seul échec arrête tout, sans rien écrire :
@@ -183,8 +184,9 @@ retenu d'une ouverture à l'autre : « Sans fond », « OpenStreetMap », « Goo
   utilisables, simplement sans fond.
 
 L'en-tête, le bandeau tricolore et la ligne d'onglets reprennent la forme du tableau de bord MVE 17 ;
-les textes de l'en-tête se règlent dans `config/settings.yaml` (`interface.header`) et l'emblème se
-dépose dans `app/assets/embleme.png`.
+les textes de l'en-tête se règlent dans `config/settings.yaml` (`interface.header`). L'en-tête montre le sceau à gauche
+(`app/assets/embleme.png`, repris du tableau de bord MVE 17), puis trois lignes : le surtitre, le nom du système et le nom de
+l'outil (dans le titre du réglage, « : » sépare ces deux dernières lignes), puis le sous-titre et la date des données.
 
 Onglets : Vue d'ensemble, Réseau (avec le sous-bouton Population), Mobilité, Hubs, Épidémiologie, Points de contrôle, Risque, Surveillance, Suivi, Données.
 Chaque onglet lit les résultats produits par les modules ; un indicateur dont le module n'a pas encore tourné est

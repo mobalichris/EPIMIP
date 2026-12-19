@@ -1,3 +1,5 @@
-Déposer ici l'emblème officiel à afficher à gauche du titre, sous le nom embleme.png
-(image carrée, 200 pixels de côté ou plus). Sans ce fichier, l'en-tête s'affiche sans emblème.
+embleme.png : sceau affiché à gauche du titre (image PNG carrée). Celui en place vient du tableau de bord MVE 17 de
+l'utilisateur (Documents/Syst_present/dashboard_mve/outils_agent/sceau_entete.png, 136 x 134 pixels). Pour le changer,
+remplacer ce fichier puis relancer python -m src.monitoring.dashboard_export. Sans ce fichier, l'en-tête s'affiche sans
+emblème. L'emblème fait partie de la version statique publiée sur GitHub ; les autres images de ce dossier n'en font pas partie.
 Le chemin se règle dans config/settings.yaml (interface.header.logo).

@@ -13,7 +13,7 @@ Deux versions de l'outil (décision de l'utilisateur, 19 décembre 2026) :
 Ce qui part (liste blanche) : la page et le code, et, sauf --sans-chiffres, les données préparées pour la page
 (app/data/emip_data.js, app/data/reseau/, app/data/od/ : des comptes par zone, aire, semaine et point de contrôle).
 Ce qui ne part jamais : data/ (liste linéaire, liste nominative des alertes, classeurs, rasters, résultats), logs/, .env,
-la clé Google de app/carte_cles.js, les images déposées dans app/assets/, les documents de travail.
+la clé Google de app/carte_cles.js, les images de app/assets/ autres que l'emblème de l'en-tête, les documents de travail.
 
 Contrôles avant d'écrire : type, taille, texte lisible, ni clé ni mot de passe dans chaque fichier ; pour les chiffres,
 recherche des noms, téléphones et identifiants des listes nominatives (scripts/controle_confidentialite.py). Un seul
@@ -45,6 +45,9 @@ DOSSIERS = {
     "scripts": (".py",),
     "tests": (".py", ".cjs"),
 }
+# Emblème de l'en-tête : la seule image qui part (elle fait partie de la page).
+IMAGES = ("app/assets/embleme.png",)
+TAILLE_MAX_IMAGE = 500_000
 # Chiffres de la page : seuls ces fichiers de app/data/ peuvent partir, et seulement dans la version statique.
 CHIFFRES = re.compile(r"^app/data/(emip_data\.js|reseau/[A-Za-z0-9_.\-]+\.js|od/[A-Za-z0-9_.\-]+\.js)$")
 HORS_PAGE = ("app/data/reseau/index.json",)                     # index de travail de l'export, que la page ne lit pas : laissé sans le signaler
@@ -63,7 +66,7 @@ LAISSES = (
     ("logs", "journaux d'import et rapports, code du lien de partage"),
     (".env", "adresse et mot de passe de la base de données"),
     ("app/carte_cles.js", "fichier de la clé Google"),
-    ("app/assets", "images déposées (emblème, logo) ; seule la notice est copiée"),
+    ("app/assets", "autres images déposées (logo Google) ; seuls l'emblème de l'en-tête et la notice sont copiés"),
     ("documentation/methodology.md", "document de travail"),
     ("documentation/architecture.md", "document de travail"),
     ("_a_supprimer", "ancienne interface"),
@@ -144,6 +147,18 @@ def controler(relatif: str, octets: bytes, taille: int | None = None, liste_blan
     return None
 
 
+def controler_image(relatif: str, octets: bytes, taille: int | None = None) -> str | None:
+    """Raison pour laquelle cette image ne peut pas partir, ou None si elle le peut : seul l'emblème de l'en-tête, en PNG."""
+    taille = len(octets) if taille is None else taille
+    if relatif not in IMAGES:
+        return "image non prévue dans le dépôt"
+    if taille > TAILLE_MAX_IMAGE:
+        return f"image trop grosse ({taille / 1e3:.0f} Ko)"
+    if not octets.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "n'est pas une image PNG"
+    return None
+
+
 def controler_chiffres(relatif: str, octets: bytes, taille: int | None = None) -> str | None:
     """Raison pour laquelle ce fichier de app/data/ ne peut pas partir avec la version statique, ou None s'il le peut."""
     taille = len(octets) if taille is None else taille
@@ -192,6 +207,9 @@ def lister(racine: Path, chiffres: bool = False) -> dict:
             examiner(relatif)
         else:
             absents.append(relatif)
+    for relatif in IMAGES:                                        # absent : l'en-tête s'affiche sans emblème, ce n'est pas une erreur
+        if (racine / relatif).is_file() or (racine / relatif).is_symlink():
+            examiner(relatif, controler_image)
     for dossier, types in DOSSIERS.items():
         base = racine / dossier
         if not base.is_dir():
@@ -302,7 +320,9 @@ def preparer(racine: Path, sortie: Path | None = None, ecrire: bool = True, chif
             continue
         bilan["en_trop"].append(relatif)                          # une licence ajoutée sur GitHub, un fichier resté d'une version précédente…
         taille = (sortie / relatif).stat().st_size
-        if chiffres and CHIFFRES.match(relatif):
+        if relatif in IMAGES:
+            raison = controler_image(relatif, (sortie / relatif).read_bytes() if taille <= TAILLE_MAX_IMAGE else b"", taille)
+        elif chiffres and CHIFFRES.match(relatif):
             raison = controler_chiffres(relatif, (sortie / relatif).read_bytes() if taille <= TAILLE_MAX_CHIFFRES else b"", taille)
         else:
             raison = controler(relatif, (sortie / relatif).read_bytes() if taille <= TAILLE_MAX else b"", taille=taille, liste_blanche=False)

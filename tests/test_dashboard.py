@@ -195,6 +195,13 @@ def _projet(racine: Path, classification_lue: bool = True, controle: bool = Fals
     return build_settings({}, racine), registre
 
 
+def test_export_embleme_depose(tmp_path):
+    settings, registre = _projet(tmp_path)
+    (tmp_path / "app" / "assets").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "app" / "assets" / "embleme.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    assert E.build(settings, registre)["meta"]["logo"] == "assets/embleme.png"                      # chemin lu par la page, depuis app/
+
+
 def test_export_sans_valeur_fabriquee(tmp_path):
     settings, registre = _projet(tmp_path)
     d = E.build(settings, registre)
@@ -284,6 +291,11 @@ def test_page_rendue_sans_defaut(tmp_path):
     assert sp["chiffres"] and sp["carte"] and sp["reseauIntact"]
     pop = b["population"]["province"]                                        # les chiffres de l'entité à côté de sa carte, un seul tableau à la fois, aucune répartition par sexe supposée
     assert "Chiffres — Province : Ituri" in pop and "Carte — Province : Ituri" in pop and pop.count("<table") == 1 and "Population par sexe non calculée" in pop and "Hommes" in pop
+    # en-tête : surtitre, puis le titre sur deux lignes (nom du système, nom de l'outil), puis le sous-titre ; l'emblème à gauche quand il est déposé
+    e = b["entete"]
+    assert e.index("Task Force Présidentielle Ebola 17") < e.index('<span class="vm-title-l">Système de Gestion') < e.index('<span class="vm-title-l">Epidemic Mobility Intelligence Platform</span>') < e.index("Mobilité humaine")
+    assert e.count('class="vm-title-l"') == 2 and " : Epidemic" not in e
+    assert b["enteteLogo"].startswith('<img class="vm-logo" src="assets/embleme.png"') and b["enteteLogo"].endswith(e)
     assert "Task Force Présidentielle Ebola 17" in b["entete"] and "Epidemic Mobility Intelligence Platform" in b["entete"] and "16 décembre 2026" in b["entete"] and "<img" not in b["entete"]
     attendu = sum(10 + i + 4 + 20 for i in range(11)) + 2
     assert b["total"]["alerts"] == attendu and b["total"]["cases"] == sum((10 + i) // 4 + 1 + 5 for i in range(11)) and b["soins"] == {"adm": 6, "sorties": 4}

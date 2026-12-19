@@ -13,6 +13,7 @@ data/*
 # Images déposées par l'utilisateur (emblème, logo)
 app/assets/*
 !app/assets/LISEZMOI.txt
+!app/assets/embleme.png
 
 # Journaux d'import et rapports
 logs/
