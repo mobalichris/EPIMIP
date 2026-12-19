@@ -1,0 +1,41 @@
+# Réseau de transport (étape 2).
+road_network:
+  source: geographic/hotosm/roads/hotosm_cod_roads_osm_gpkg/roads.gpkg     # sous data/raw
+  layer: roads
+  province_column: adm1_name
+  class_column: highway
+  # Objets OpenStreetMap qui ne sont pas des voies praticables (projets, chantiers, voies abandonnées,
+  # circuits, aires et arrêts). Tout le reste est gardé, sentiers compris, avec sa classe.
+  excluded_classes: [proposed, construction, abandoned, raceway, bus_stop, services, rest_area, emergency_access_point]
+  # Pas d'échantillonnage des tronçons pour chercher le point du réseau le plus proche d'un village.
+  # Réglage technique : la position trouvée est ensuite recalculée exactement sur le tronçon.
+  sample_spacing_m: 50
+  # Distances pour lesquelles le rapport compte les villages plus éloignés du réseau. Elles aident à choisir
+  # la distance maximale de rattachement (config/model_parameters.yaml) ; elles ne classent aucun village.
+  candidate_snap_distances_m: [100, 250, 500, 1000, 2000, 5000, 10000]
+
+# Poids des tronçons : temps de parcours tiré du raster de friction, population rattachée, aire de santé.
+edge_weights:
+  # Raster de friction fourni par l'utilisateur le 16/12/2026 au soir : surface de friction GRID3 (« mix travel time
+  # friction surface v1 ») découpée sur les provinces, en minutes par mètre (0,0015 = 40 km/h, 0,003 = 20 km/h, environ
+  # 0,025 hors route = marche). Il remplace travel_time_reproject.tif, qui ne couvrait pas les Ubangi.
+  # Cherché dans data/ puis dans data/raw/geographic/friction/.
+  friction_raster: Province_friction_decoupee.tif
+  friction_unit: minutes_par_metre
+  sample_spacing_m: 30               # pas d'échantillonnage le long des tronçons, voisin de la maille du raster (31 m)
+  # Tolérance de position entre le tracé OpenStreetMap et la route dessinée dans le raster : la friction retenue en
+  # chaque point est la plus faible des pixels situés à ce nombre de pixels au plus. À 0, la friction lue est celle du
+  # pixel exactement sous le tracé (les routes principales tombent alors souvent sur le terrain voisin, à la vitesse de marche).
+  friction_tolerance_px: 1
+  # Au-delà de cette friction, le pixel est une barrière (eau). Seuil lu sur les données : presque aucune valeur
+  # entre 10 et 500 minutes par mètre, puis un second mode entre 500 et 5 000.
+  barrier_threshold_min_per_m: 100
+  area_tolerance_deg: 0.0003         # simplification des limites d'aires de santé pour situer les tronçons (environ 33 m)
+  display_step_m: 60                 # pas des tracés envoyés à la carte du tableau de bord (affichage seulement)
+
+# Distance et temps de trajet par la route entre toutes les zones de santé (python -m src.network.zone_distances).
+# Même chemin que l'affectation des flux : le plus rapide, entre les points d'accroche des villages (aucun centroïde).
+zone_distances:
+  processes: 0                       # processus de calcul ; 0 = un par cœur de l'ordinateur
+  batch: 16                          # points de départ traités ensemble (réglage de mémoire, sans effet sur le résultat)
+  chunk: 256                         # points de départ par fichier de reprise (sans effet sur le résultat)

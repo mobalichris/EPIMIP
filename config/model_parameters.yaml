@@ -1,0 +1,110 @@
+# Paramètres des modèles. Règle du cahier des charges : aucun coefficient
+# arbitraire présenté comme validé. Tant qu'un paramètre n'est pas fixé à
+# partir des données, sa valeur reste « null » et son statut le dit.
+# Chaque exécution enregistre les paramètres effectivement utilisés.
+
+mobility_units:                  # précision du 16/12/2026
+  analysis_levels: [health_area, health_zone]
+  representation: villages_nearest_network     # jamais les centroïdes
+  anchors_per_area:
+    value: all_weighted_by_population          # one | all_weighted_by_population
+    status: decide
+    note: >
+      Décision du 16/12/2026 : chaque aire de santé est ancrée sur tous ses
+      villages rattachés au réseau, pondérés par leur population.
+  fallback_anchor:
+    value: health_facility_or_osm_place
+    status: decide
+    note: >
+      Décision du 16/12/2026 : une aire sans village GRID3 est représentée par
+      une formation sanitaire ou un lieu habité OSM situé dans l'aire, avec un
+      signalement explicite (jamais par son centroïde).
+
+population_source:               # décision du 16/12/2026
+  method: bottom_up_grid         # cellules -> aires de santé -> zones de santé -> provinces
+  status: decide
+  note: >
+    La population d'une aire est la somme des cellules de la maille, celle
+    d'une zone la somme de ses aires, celle d'une province la somme de ses
+    zones. Aucun total externe n'est imposé. Une zone signalée peu
+    vraisemblable garde sa valeur et porte la marque « a_verifier ».
+
+population_allocation:           # étape 1 (module 1)
+  method: nearest_village_same_area
+  note: >
+    Chaque cellule peuplée du raster est attribuée au village le plus proche
+    de la même aire de santé. Hypothèse documentée, sans paramètre à calibrer.
+  block_size_px: 4096            # taille des blocs de lecture (mémoire), sans effet sur le résultat
+
+population_quality_checks:       # seuils de signalement : ils n'entrent dans aucun calcul
+  inhabitants_per_cell_ratio: 3.0  # zone signalée si ses habitants par cellule peuplée dépassent
+                                   # 3 fois la médiane des zones, ou tombent sous le tiers
+  source_ratio_low: 0.5            # comparaison de deux sources : rapport en deçà duquel la zone est signalée
+  source_ratio_high: 2.0           # … et au-delà duquel elle l'est aussi
+  note: >
+    Seuils de tri pour la relecture humaine, modifiables librement. Ils ne
+    corrigent ni n'excluent aucune valeur.
+
+village_network_matching:        # étape 2
+  max_snap_distance_m:
+    value: 5000
+    status: decide
+    note: >
+      Décision de l'utilisateur du 16/12/2026, au vu de la distribution des distances
+      village-réseau (1 715 villages sur 34 551 sont à plus de 5 km d'une voie).
+      Les villages au-delà du seuil sont signalés « non_rattachable », jamais supprimés.
+
+travel_speeds_kmh:               # étape 2
+  value: null
+  status: a_determiner
+  note: Vitesses par type de voie et de transport, à documenter (sources, saison).
+
+gravity_model:                   # étape 3
+  deterrence_function: null      # exponentielle | puissance
+  alpha: null
+  beta: null
+  gamma: null
+  status: a_calibrer
+  note: Calibrage sur les flux observés (Flowminder) ; pas de valeur par défaut.
+
+hub_centrality:                  # étape 4 : mesures de centralité (python -m src.network.hub_detection)
+  level: health_zone             # graphe des flux publiés entre zones de santé ; le niveau village attend les flux village-village
+  link_distance: inverse_flow    # longueur d'un lien pour les chemins les plus courts : 1 / flux publié (sans paramètre)
+  pagerank_damping:
+    value: 0.85
+    status: convention
+    note: >
+      Valeur d'usage de l'algorithme PageRank (Brin et Page, 1998). Ce n'est pas un paramètre calé sur
+      les données du projet ; il est modifiable. Mettre « null » pour ne pas calculer PageRank.
+
+hub_centrality_index:            # étape 4 : indice composite HCI = somme des poids × mesures ramenées entre 0 et 1
+  # Tant que « weights » vaut null, l'indice n'est pas calculé. Pour le calculer, donner un poids à chaque mesure retenue :
+  #   weights: {degree_centrality: 1, weighted_degree: 1, betweenness: 1, closeness: 1, eigenvector: 1, pagerank: 1, hub_score: 1, authority_score: 1}
+  weights: null
+  status: a_documenter
+
+risk_index:                      # étape 6 : indices de risque par zone de santé (python -m src.epidemiology.risk_index)
+  window_weeks:
+    value: 4
+    status: convention
+    note: >
+      Fenêtre des cas « récents » : les quatre dernières semaines complètes, comme dans l'onglet Suivi. Elle couvre la
+      durée maximale d'incubation de la maladie à virus Ebola (21 jours). Convention modifiable.
+  high_class_share:
+    value: 0.2
+    status: convention
+    note: >
+      Une zone est dite « élevée » pour une dimension quand elle fait partie du cinquième supérieur des zones qui ont
+      une valeur. Convention de classement, modifiable ; ce n'est pas un seuil épidémiologique.
+  # Poids de l'indice combiné : Risk_Index = (w_local × note locale + w_importation × note d'importation
+  # + w_diffusion × note de diffusion) / somme des poids. Mettre « weights: null » pour ne pas calculer l'indice combiné.
+  weights:
+    local: 1
+    importation: 1
+    diffusion: 1
+  status: par_defaut_a_confirmer
+  sensitivity_step: 0.1          # grille de l'analyse de sensibilité : tous les jeux de trois poids multiples de 0,1 et de somme 1 (66 jeux)
+  note: >
+    Poids égaux par défaut : ils ne sont ni calés sur des données ni validés, et restent à confirmer par l'utilisateur.
+    L'analyse de sensibilité donne, pour chaque zone, son meilleur et son plus mauvais rang sur tous les jeux de poids :
+    une zone dont le rang change peu est classée de façon robuste, quels que soient les poids retenus.

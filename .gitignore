@@ -1,0 +1,60 @@
+# EMIP : ce qui ne va jamais dans le dépôt. Le dépôt ne contient que le code.
+
+# Secrets et réglages propres à cet ordinateur
+.env
+app/carte_cles.js
+
+# Données : liste linéaire, liste des alertes, classeurs, rasters, résultats (tout le dossier, sauf sa notice)
+data/*
+!data/LISEZMOI.txt
+
+# Données préparées pour la page (comptes par zone, aire et semaine ; cartes par zone)
+app/data/*
+!app/data/LISEZMOI.txt
+
+# Images déposées par l'utilisateur (emblème, logo)
+app/assets/*
+!app/assets/LISEZMOI.txt
+
+# Journaux d'import et rapports
+logs/
+
+# Documents de travail qui citent des résultats
+documentation/methodology.md
+documentation/architecture.md
+
+# Ancienne interface et anciens fichiers
+_a_supprimer/
+collecte_donnees_mobilite.py
+
+# Par sûreté, où qu'ils se trouvent : classeurs, tableaux, couches, rasters, archives
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+!config/*.csv
+*.gpkg
+*.shp
+*.dbf
+*.geojson
+*.tif
+*.tiff
+*.npz
+*.npy
+*.parquet
+*.feather
+*.pkl
+*.sqlite
+*.db
+*.zip
+*.gz
+
+# Python, tests, éditeur, système
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,29 @@
+# Socle (étapes 1 et 2)
+requests>=2.31
+pyyaml>=6.0
+numpy>=2.0
+pandas>=2.2
+geopandas>=1.0
+pyogrio>=0.8
+shapely>=2.0
+pyproj>=3.6
+rasterio>=1.4
+networkx>=3.2
+scipy>=1.11
+python-dotenv>=1.0
+pytest>=8.0
+
+# Base de données (étape 1, après installation de PostgreSQL/PostGIS)
+sqlalchemy>=2.0
+geoalchemy2>=0.15
+psycopg[binary]>=3.1
+
+# Analyses (étapes 3 à 8)
+scikit-learn>=1.4
+statsmodels>=0.14
+pyarrow>=15
+openpyxl>=3.1
+
+# API (étapes 5 à 8). L'interface est une page locale (app/index.html) : elle ne demande aucun paquet.
+fastapi>=0.110
+uvicorn>=0.29

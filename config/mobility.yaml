@@ -1,0 +1,31 @@
+# Mobilité observée (étape 3) : lecture des matrices Flowminder déposées dans data/raw/mobility.
+observed_flows:
+  provider: Flowminder
+  measure: changements de zone de résidence entre deux mois consécutifs (estimations pondérées)
+  # Décision de l'utilisateur, 16/12/2026 : ces matrices carrées d'entrées et de sorties sont prises
+  # comme données de mobilité ; celle du début de l'épidémie sert de référence pour la période épidémique.
+  use: données de mobilité de la période épidémique (décision de l'utilisateur du 16/12/2026)
+  redaction_threshold: 15        # les valeurs inférieures ne sont pas publiées par Flowminder
+  orientation:
+    outflow: row_origin          # fichier de sorties : ligne = zone de départ, colonne = zone d'arrivée
+    inflow: row_destination      # fichier d'entrées : ligne = zone d'arrivée, colonne = zone de départ
+    # « declaree » : lecture tirée du nom des fichiers. Elle devient « confirmee » ou « contredite »
+    # quand un fichier d'entrées et un fichier de sorties du même mois permettent de la vérifier.
+    status: declaree
+  reference:
+    file_contains: outflow_202604   # matrice de référence : celle dont le nom contient ce texte
+    period_label: début de l'épidémie (avril 2026)
+
+# Affectation des flux observés au réseau routier : flux par tronçon (python -m src.mobility.flow_assignment).
+flow_assignment:
+  # Matrice affectée : la matrice de référence ci-dessus. Répartition entre villages au prorata de la population,
+  # chemin le plus rapide d'après le temps de parcours des tronçons (config/network.yaml, edge_weights).
+  # Un tronçon sans temps de parcours reçoit la vitesse médiane des tronçons de même province et de même classe,
+  # si au moins ce nombre de tronçons la portent ; sinon celle de sa classe, puis celle de tout le réseau.
+  min_edges_for_median: 30
+  processes: 0                   # processus de calcul ; 0 = un par cœur de l'ordinateur
+  batch: 16                      # points de départ traités ensemble (réglage de mémoire, sans effet sur le résultat)
+  # Carte d'ensemble du tableau de bord : seuls les tronçons portant au moins ce flux y sont tracés (affichage seulement).
+  # Valeur reprise du seuil de publication de Flowminder. Les cartes par zone de santé montrent tous les tronçons.
+  overview_min_flow: 15
+  overview_step_m: 400           # pas des tracés de la carte d'ensemble (affichage seulement)

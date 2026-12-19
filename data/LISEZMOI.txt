@@ -1,0 +1,17 @@
+EMIP - dossier data
+===================
+
+raw/         données brutes telles que reçues, jamais modifiées
+             (manifest.json : provenance ; inventory.json : contenu)
+processed/   données normalisées par la plateforme
+outputs/     résultats et exports
+
+À déposer par vous :
+  raw/mobility/                  données Flowminder
+  raw/epidemiological/           linelists ou fichiers agrégés (CSV, Excel)
+  raw/geographic/surveillance/   points de contrôle et services existants
+
+Les fichiers à la racine de data/ (zone_etude.gpkg, health_facilities.gpkg,
+rapport_collecte.json) et le dossier cache/ viennent de la première collecte.
+Le nouveau téléchargement reprend ce qui est réutilisable ; le reste peut
+être supprimé.

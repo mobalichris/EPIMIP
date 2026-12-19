@@ -1,0 +1,46 @@
+# Import des données épidémiologiques (catégorie C, imports périodiques).
+# Tout ce qui tient à la définition d'un cas ou au choix d'une date se règle ici.
+
+alerts:
+  # Liste linéaire des alertes MVE exportée de DHIS2, déposée dans
+  # data/raw/epidemiological. Le fichier le plus récent est pris (date du nom,
+  # à défaut date de modification) : chaque export remplace le précédent.
+  file_pattern: "LINELIST_*.csv"
+
+  # Rôle -> nom de la colonne dans l'export. La comparaison ignore la casse,
+  # les accents, les espaces et la ponctuation. Seules ces colonnes servent ;
+  # les noms, téléphones, adresses et identifiants ne sont écrits nulle part.
+  columns:
+    organisation_unit: "Organisation unit name hierarchy"
+    report_date: "Date de rapportage"
+    classification: "MVE - Classification finale du cas"
+    alert_id: "MVE-N-Numéro d'identification de l'alerte"   # sert à compter les répétitions, jamais écrit
+    admission_date: "MVE - PEC - Date d'admission"
+    discharge_date: "MVE - PEC - Date de sortie"
+
+  # Libellé -> classe. « =CC » : le libellé entier est ce code ; sinon, fragment
+  # du libellé (sans accents ni espaces, en minuscules). Les règles sont essayées
+  # dans l'ordre ; un libellé qui n'en vérifie aucune est rangé dans « autre »
+  # et cité dans le rapport.
+  # Codes de l'export du 16/12/2026 : CC confirmé, CP probable, CS suspect, NC non-cas.
+  classification_labels:
+    non_cas: ["=NC", noncas, nonconfirm, pasuncas, ecarte, exclu, negatif]
+    confirme: ["=CC", confirm]
+    probable: ["=CP", probable]
+    suspect: ["=CS", suspect]
+
+  # Décision du 16/12/2026 : un cas est une alerte classée « confirmé ».
+  # Les probables et les suspects restent comptés à part, dans leurs colonnes.
+  case_classes: [confirme]
+
+  date_basis: report_date              # report_date : seule date remplie pour toutes les alertes
+  location_basis: organisation_unit    # lieu de notification (unité DHIS2 de l'alerte)
+
+  # Décision du 16/12/2026 : cas agrégés par aire de santé, prise en charge
+  # (CTE : dates d'admission et de sortie) agrégée par zone de santé.
+  case_level: health_area
+  care_level: health_zone
+
+# Correspondances validées entre un nom d'unité de l'export et le référentiel.
+# Aucun rapprochement approximatif n'est appliqué sans ligne dans ce fichier.
+unit_aliases_file: unit_aliases.csv

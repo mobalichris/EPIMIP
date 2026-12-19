@@ -1,0 +1,192 @@
+# Sources de données de la plateforme, par catégorie du cahier des charges (§2.3).
+#   A = données géographiques téléchargées
+#   B = données de mobilité observées (fournies par l'utilisateur)
+#   C = données épidémiologiques importées périodiquement
+# Le module src/ingestion/download_sources.py ne traite que la catégorie A.
+
+hdx:
+  api: "https://data.humdata.org/api/3/action/"
+
+sources:
+
+  geoboundaries:
+    category: A
+    provider: geoBoundaries (gbOpen)
+    role: Limites administratives de référence (emprise, contrôle de cohérence)
+    api: "https://www.geoboundaries.org/api/current/gbOpen/{iso3}/{level}/"
+    levels: [ADM1, ADM2]
+    target: geographic/geoboundaries
+
+  grid3:
+    category: A
+    provider: GRID3 / Ministère de la Santé Publique, Hygiène et Prévention (via HDX)
+    role: Zones de santé, aires de santé, villages et structures sanitaires
+    licence: CC BY 4.0
+    hdx_organization: grid3
+    target: geographic/grid3
+    # « token » : fragment attendu dans le titre normalisé du jeu de données.
+    # « fallback_id » : identifiant HDX utilisé si la recherche échoue.
+    themes:
+      health_zones:      {query: health zones,      token: healthzone,     fallback_id: 21bee45b-081e-4029-befa-29f7936612dd}
+      health_areas:      {query: health areas,      token: healtharea,     fallback_id: 8b1772f3-84e0-4ca8-8fdd-30bb4c8c6100}
+      settlements:       {query: settlement names,  token: settlementname, fallback_id: 5b8ce4e9-2525-4f1b-988d-91ab212c9c6b}
+      health_facilities: {query: health facilities, token: healthfacilit,  fallback_id: 64ace8b0-0d6d-4353-9d38-d20c211d6b3d}
+    # Paquets par province (ZS, AS, villages, structures) publiés après la version
+    # nationale et qui la remplacent pour la province concernée. Constat du
+    # 16/12/2026 : Ituri (14/09/2026) et Nord-Kivu (28/09/2026).
+    province_packages:
+      query: geospatial data layers
+      token: geospatialdatalayers
+      fallback_ids: [grid3-cod-ituri-geospatial-data-layers, grid3-cod-nord-kivu-geospatial-data-layers]
+
+  hotosm:
+    category: A
+    provider: Humanitarian OpenStreetMap Team (exports OpenStreetMap sur HDX)
+    role: Réseau de transport (routes, pistes, sentiers, cours d'eau) et lieux
+    licence: ODbL 1.0
+    target: geographic/hotosm
+    # Identifiant HDX = {prefix}_{iso3 en minuscules}_{thème}. Un GeoPackage par thème.
+    dataset_prefix: hotosm
+    datasets:
+      roads:              {required: true}
+      waterways:          {required: true}
+      populated_places:   {required: false}
+      sea_ports:          {required: false}   # ports et embarcadères
+      airports:           {required: false}
+      points_of_interest: {required: false}
+
+  osm_ferries:
+    category: A
+    provider: OpenStreetMap (API Overpass)
+    role: Liaisons par bac et traversées lacustres (route=ferry), absentes des exports HOT
+    licence: ODbL 1.0
+    optional: true
+    target: geographic/osm_overpass
+    endpoints:
+      - "https://overpass-api.de/api/interpreter"
+      - "https://overpass.private.coffee/api/interpreter"
+
+  # Population maillée. Les serveurs de WorldPop (Southampton) coupent la
+  # connexion depuis le réseau du poste (constat du 16/12/2026, Python et
+  # navigateur). Sources retenues : celles hébergées ailleurs.
+  population_meta_hrsl:
+    kind: population_hdx
+    category: A
+    provider: Meta, Data for Good (High Resolution Population Density Maps, via HDX)
+    role: Population maillée à 1 seconde d'arc (environ 30 m), estimation 2020
+    licence: CC BY 4.0
+    target: population/meta_hrsl
+    hdx_dataset: highresolutionpopulationdensitymaps-cod
+    reference_period: "2020"
+    resource_regex: "^cod_general_\\d{4}_geotiff\\.zip$"
+    pick: last
+    required: true
+
+  # Population par sexe : mailles « hommes » et « femmes » du même jeu de données Meta. Elles sont rangées dans un
+  # dossier à part, pour que le module de population totale continue de lire la maille générale.
+  # Lecture : python -m src.spatial.population_by_sex. Si le nom d'un fichier a changé sur HDX, le téléchargement
+  # écrit la liste des fichiers disponibles : corriger alors « resource_regex ».
+  population_meta_hrsl_men:
+    kind: population_hdx
+    category: A
+    provider: Meta, Data for Good (High Resolution Population Density Maps, via HDX)
+    role: Population masculine maillée à 1 seconde d'arc (environ 30 m), estimation 2020
+    licence: CC BY 4.0
+    target: population/meta_hrsl_sex
+    hdx_dataset: highresolutionpopulationdensitymaps-cod
+    reference_period: "2020"
+    resource_regex: "^cod_men_\\d{4}_geotiff\\.zip$"
+    raster_glob: "*_men_*.tif"
+    pick: last
+    required: false
+
+  population_meta_hrsl_women:
+    kind: population_hdx
+    category: A
+    provider: Meta, Data for Good (High Resolution Population Density Maps, via HDX)
+    role: Population féminine maillée à 1 seconde d'arc (environ 30 m), estimation 2020
+    licence: CC BY 4.0
+    target: population/meta_hrsl_sex
+    hdx_dataset: highresolutionpopulationdensitymaps-cod
+    reference_period: "2020"
+    resource_regex: "^cod_women_\\d{4}_geotiff\\.zip$"
+    raster_glob: "*_women_*.tif"
+    pick: last
+    required: false
+
+  population_kontur:
+    kind: population_hdx
+    category: A
+    provider: Kontur (via HDX)
+    role: Population par hexagones H3 de 400 m (comparaison et contrôle)
+    licence: CC BY 4.0
+    target: population/kontur
+    hdx_dataset: kontur-population-democratic-republic-of-the-congo
+    resource_regex: "^kontur_population_CD_\\d{8}\\.gpkg$"
+    pick: last            # version la plus récente (date dans le nom)
+    required: false
+
+  worldpop:
+    enabled: false        # à réactiver si les serveurs redeviennent joignables
+    category: A
+    provider: WorldPop, Université de Southampton
+    role: Population maillée (version Global2 R2025A, contrainte aux zones bâties)
+    licence: CC BY 4.0
+    target: population/worldpop
+    year: 2026
+    resolutions: [1km, 100m]
+    hosts:
+      - "https://data.worldpop.org"
+      - "https://worldpop-public-data.soton.ac.uk"
+    paths:
+      1km: "GIS/Population/Global_2015_2030/R2025A/{year}/{ISO3}/v1/1km_ua/constrained/{iso3}_pop_{year}_CN_1km_R2025A_UA_v1.tif"
+      100m: "GIS/Population/Global_2015_2030/R2025A/{year}/{ISO3}/v1/100m/constrained/{iso3}_pop_{year}_CN_100m_R2025A_v1.tif"
+
+  # Source de population préférable pour la RDC, mais hébergée sur les mêmes
+  # serveurs injoignables. Si vous obtenez le fichier par une autre connexion,
+  # déposez-le dans data/raw/population/grid3/ : l'import le prendra en priorité.
+  population_grid3:
+    enabled: false
+    category: A
+    provider: GRID3 / WorldPop (Gridded Population Estimates v4.4, 100 m, 2022-2024)
+    manual_file: COD_population_v4_4_gridded.tif
+    reference_period: "2022-2024"
+    manual_url: "https://wopr.worldpop.org/download/613"
+    target: population/grid3
+
+  # --- Catégories B et C : fichiers fournis par l'utilisateur -------------
+  flowminder:
+    category: B
+    provider: Flowminder
+    role: Mobilité observée (matrices origine-destination, observations temporelles)
+    target: mobility
+    status: >
+      Reçu le 16/12/2026 : deux matrices de zones de santé (entrants, mois non indiqué ;
+      sortants, avril 2026). Changements de résidence d'un mois sur l'autre, valeurs
+      inférieures à 15 non publiées. Décision de l'utilisateur du 16/12/2026 : matrices d'entrées
+      et de sorties prises comme données de mobilité, celle d'avril 2026 servant de référence pour
+      la période épidémique. Lecture et import : config/mobility.yaml, python -m src.mobility.observed_flows.
+    flow_definition: changement de zone de résidence entre deux mois consécutifs
+    redaction_threshold: 15
+
+  epidemiological:
+    category: C
+    provider: Surveillance épidémiologique (import périodique)
+    role: Cas, décès, guérisons, dates, localisation
+    target: epidemiological
+    status: >
+      Reçu le 16/12/2026 : LINELIST_16122026.csv (liste linéaire). Données individuelles :
+      traitement sur le poste uniquement, seuls des agrégats en sortent.
+
+  control_points:
+    category: A
+    provider: Utilisateur
+    role: Points de contrôle et services de surveillance existants
+    target: geographic/surveillance
+    status: Reçu le 16/12/2026, POC.gpkg (67 points d'entrée et de contrôle, 4 provinces).
+
+# Colonnes dont l'inventaire compte les modalités (aide à l'écriture des imports).
+inventory:
+  categorical_columns: [province, antenne, localitetype, precision, enclav, esstype,
+                        categorie, highway, waterway, place, surface, amenity, source_acronym,
+                        port, aeroway, building, osm_type]

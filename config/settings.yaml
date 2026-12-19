@@ -1,0 +1,52 @@
+# Paramètres généraux de la plateforme EMIP.
+# Les chemins sont relatifs à la racine du projet (ou à la variable EMIP_HOME).
+
+project:
+  name: Epidemic Mobility Intelligence Platform
+  code: EMIP
+  language: fr
+
+paths:
+  raw: data/raw
+  processed: data/processed
+  outputs: data/outputs
+  logs: logs
+
+crs:
+  # Stockage, échanges et affichage.
+  storage: "EPSG:4326"
+  # Projection métrique pour les tampons, rattachements et surfaces.
+  # Azimutale équivalente de Lambert centrée sur la zone d'étude : surfaces
+  # exactes, erreur de distance inférieure à 0,5 % sur les huit provinces.
+  # Les longueurs de tronçons sont, elles, calculées sur l'ellipsoïde (géodésiques).
+  metric: "+proj=laea +lat_0=0.5 +lon_0=25 +datum=WGS84 +units=m +no_defs"
+
+database:
+  # L'URL de connexion ne s'écrit jamais ici : elle se lit dans la variable
+  # d'environnement ci-dessous (fichier .env, voir .env.example).
+  url_env: EMIP_DATABASE_URL
+  schema: emip
+
+interface:
+  # Page locale sans serveur : app/index.html, alimentée par python -m src.monitoring.dashboard_export
+  framework: page_locale
+  # En-tête de l'interface (forme du tableau de bord MVE 17). La date des données
+  # s'ajoute d'elle-même au sous-titre, d'après le dernier import épidémiologique.
+  header:
+    surtitle: "Task Force Présidentielle Ebola 17"
+    title: "Système de Gestion de l'Incident MVE 17 : Epidemic Mobility Intelligence Platform"
+    subtitle: "Mobilité humaine, connectivité spatiale et surveillance épidémiologique dans huit provinces"
+    logo: app/assets/embleme.png      # emblème à déposer ; sans fichier, l'en-tête s'affiche sans image
+
+privacy:
+  # Cahier des charges, §9.5. Dans les rapports tirés des données
+  # épidémiologiques, une modalité observée moins de min_count fois n'est pas
+  # nommée, et les valeurs d'une colonne de plus de max_categories modalités
+  # ne sont pas listées. Les colonnes au nom sensible ne sont jamais recopiées.
+  min_count: 5
+  max_categories: 60
+
+http:
+  user_agent: "Mozilla/5.0 (compatible; EMIP/0.1; plateforme de sante publique, RDC)"
+  timeout_s: 180
+  attempts: 6

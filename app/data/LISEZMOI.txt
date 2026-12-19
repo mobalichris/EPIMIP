@@ -1,0 +1,12 @@
+EMIP - dossier app/data
+=======================
+
+Ce dossier reçoit les données que la page affiche. Il est vide dans le dépôt : rien de ce qu'il contient n'y entre.
+
+Il se remplit sur votre ordinateur, à partir de vos propres données, par la commande
+
+    python -m src.monitoring.dashboard_export
+
+qui écrit emip_data.js (comptes par zone, par aire et par semaine) et, selon les modules déjà lancés,
+les dossiers reseau/ et od/ (cartes par zone). Tant que la commande n'a pas tourné, la page affiche
+« Données absentes ».

@@ -1,0 +1,3 @@
+Déposer ici l'emblème officiel à afficher à gauche du titre, sous le nom embleme.png
+(image carrée, 200 pixels de côté ou plus). Sans ce fichier, l'en-tête s'affiche sans emblème.
+Le chemin se règle dans config/settings.yaml (interface.header.logo).

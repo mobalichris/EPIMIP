@@ -1,0 +1,35 @@
+# Provinces de la RDC. Les algorithmes ne contiennent aucun nom de province :
+# ils lisent ce fichier. Pour changer la zone d'étude, modifiez « active ».
+# « aliases » : autres écritures rencontrées dans les fichiers sources.
+
+country:
+  iso3: COD
+  name: République démocratique du Congo
+
+provinces:
+  - {name: Bas-Uele,       iso: CD-BU, active: true,  aliases: [Bas-Uélé, Bas Uele]}
+  - {name: Haut-Uele,      iso: CD-HU, active: true,  aliases: [Haut-Uélé, Haut Uele]}
+  - {name: Ituri,          iso: CD-IT, active: true,  aliases: []}
+  - {name: Nord-Kivu,      iso: CD-NK, active: true,  aliases: [Nord Kivu, North Kivu]}
+  - {name: Nord-Ubangi,    iso: CD-NU, active: true,  aliases: [Nord Ubangi, Nord-Ubangui]}
+  - {name: Sud-Kivu,       iso: CD-SK, active: true,  aliases: [Sud Kivu, South Kivu]}
+  - {name: Sud-Ubangi,     iso: CD-SU, active: true,  aliases: [Sud Ubangi, Sud-Ubangui]}
+  - {name: Tshopo,         iso: CD-TO, active: true,  aliases: []}
+  - {name: Equateur,       iso: CD-EQ, active: false, aliases: [Équateur]}
+  - {name: Haut-Katanga,   iso: CD-HK, active: false, aliases: []}
+  - {name: Haut-Lomami,    iso: CD-HL, active: false, aliases: []}
+  - {name: Kasai,          iso: CD-KS, active: false, aliases: [Kasaï]}
+  - {name: Kasai-Central,  iso: CD-KC, active: false, aliases: [Kasaï-Central, Kasai Central]}
+  - {name: Kasai-Oriental, iso: CD-KE, active: false, aliases: [Kasaï-Oriental, Kasai Oriental]}
+  - {name: Kinshasa,       iso: CD-KN, active: false, aliases: []}
+  - {name: Kongo-Central,  iso: CD-BC, active: false, aliases: [Kongo Central]}
+  - {name: Kwango,         iso: CD-KG, active: false, aliases: []}
+  - {name: Kwilu,          iso: CD-KL, active: false, aliases: []}
+  - {name: Lomami,         iso: CD-LO, active: false, aliases: []}
+  - {name: Lualaba,        iso: CD-LU, active: false, aliases: []}
+  - {name: Mai-Ndombe,     iso: CD-MN, active: false, aliases: [Maï-Ndombe, Mai Ndombe]}
+  - {name: Maniema,        iso: CD-MA, active: false, aliases: []}
+  - {name: Mongala,        iso: CD-MO, active: false, aliases: []}
+  - {name: Sankuru,        iso: CD-SA, active: false, aliases: []}
+  - {name: Tanganyika,     iso: CD-TA, active: false, aliases: []}
+  - {name: Tshuapa,        iso: CD-TU, active: false, aliases: []}

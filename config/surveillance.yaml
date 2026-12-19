@@ -1,0 +1,116 @@
+# Points d'entrée (PoE) et points de contrôle (PoC) : registre, activité quotidienne, alertes aux points.
+# Module : python -m src.surveillance.control_points
+control_points:
+  # Dossiers cherchés sous data/, dans cet ordre (« . » = data/ lui-même). Les fichiers sont lus là où ils sont, jamais déplacés.
+  search_folders: [raw/surveillance, raw/geographic/surveillance, raw/epidemiological, "."]
+  year: 2026                         # année de la riposte : sert à lire une semaine déclarée quand la date est inexploitable
+  # Correspondances d'écriture entre un nom de zone des fichiers et le référentiel (config/control_point_aliases.csv).
+  # Aucun rapprochement approximatif n'est appliqué sans ligne dans ce fichier.
+  aliases_file: control_point_aliases.csv
+  # Texte libre (provenance, destination, lieu de référence) : une valeur citée moins de fois n'est pas publiée.
+  small_count: 5
+
+  # ---- Registre des points (cartographie PoE/PoC par coordination provinciale)
+  registry:
+    file_pattern: "CARTOGRAPHIE*.xlsx"
+    synthesis_sheet: SYNTHESE        # liste de synthèse : sert de recoupement, et de statut quand la feuille provinciale n'en donne pas
+    # Nom de feuille (sans « GPS ») quand ce n'est pas un nom de province du référentiel.
+    sheet_provinces: {NK: Nord-Kivu}
+    # Catégories regroupées pour les graphiques (l'écriture du fichier est gardée à côté).
+    category_groups:
+      terrestre: [Terrestre, Routier]
+      fluvial ou lacustre: [Fluvial, Fluviale, Lacustre]
+      aérien: [Aérienne, Aérien, Aeroport, Aéroport]
+      mixte: ["Fluvial / Terrestre"]
+
+  # ---- Activité quotidienne des points (base de mobilité des coordinations)
+  activity:
+    file_pattern: "BD MOBILITE*.xlsx"
+    # Base commune à toutes les coordinations. À partir de sa première date, elle seule alimente les totaux ;
+    # les feuilles provinciales alimentent les totaux avant cette date, et le détail par sens et par âge à toutes leurs dates.
+    unified_sheet: "NOUVELLE BASE POUR TOUTES"
+    # Rôle -> en-tête de colonne (comparaison sans casse, accents, espaces ni ponctuation).
+    unified_columns:
+      date: Dates
+      week: SE
+      province: Coordination
+      zone: ZS
+      point: PoE/PoC
+      passed_m: "Nb. per passées M"
+      passed_f: "Nb. per passées F"
+      screened_m: "Nb. pers screenés M"
+      screened_f: "Nb. pers screenés F"
+      refused_screening: "Nb Pers refusé le screening"
+      washed: "Nb. Pers lavé les mains"
+      refused_washing: "Nb. pers refus lavage mains"
+      sensitized: "Nb. Pers Sensi"
+      alerts_alive: "A. vivantes"
+      bodies: "Corps sans vie"
+      passed_declared: "total passé"
+      screened_declared: "total screené"
+    # Feuilles provinciales à une ligne d'en-tête (feuille -> rôles).
+    simple_sheets:
+      ITURI:
+        date: Date
+        week: SE
+        zone: ZS
+        point: PoE/PoC
+        completeness: Complétude
+        timeliness: Promptitude
+        passed_m: "Voy M passés"
+        passed_f: "Voy F passées"
+        passed_declared: "TOTAL Passés"
+        screened_m: "Voy M Screenés"
+        screened_f: "V F Screenées"
+        washed: "Voy. lavés mains"
+        sensitized: "Voy. Sensibilisés"
+    # Les autres feuilles sont lues comme des tableaux détaillés : entrée et sortie, plus et moins de 5 ans, hommes et femmes.
+
+  # ---- Alertes détectées aux points (liste nominative : seuls des comptes sont écrits)
+  alerts:
+    file_pattern: "LISTE LINEAIRE ALERTE*.xlsx"
+    # Rôle -> en-tête. Seules ces colonnes servent. Les noms, téléphones, identifiants, lieux de résidence
+    # et observations ne sont écrits nulle part ; le nom ne sert qu'à compter les lignes répétées.
+    columns:
+      date: DATE
+      week: SEM
+      province: Province
+      nature: Nature
+      vital_status: "Vivante/ décédée"
+      zone: "Zone de Santé"
+      point: "Nom PoE/PoC"
+      movement: "Mvt passant"
+      traffic: TRAFIC
+      person: "Nom(s) & Postnom"       # jamais écrit
+      sex: Sexe
+      age: "Âge (ans/mois/Jrs)"
+      origin: Provenance
+      destination: Destination
+      transport: "Moyen de transport"
+      vaccinated: "Statut Vaccinal"
+      temperature: Température
+      fever: Fièvre
+      bloody_diarrhoea: "Diarrhée sanguinolante"
+      headache: Céphalées
+      rash: Eruption
+      fatigue: "Fatigue intense"
+      muscle_pain: "Douleurs musculaires et articulaires"
+      abdominal_pain: "Douleurs abdominales"
+      vomiting: Vomissements
+      isolated: Isolé
+      validated: "Validée au dépistage Secondaire"
+      referred: Référée
+      referral_place: "Lieu de référencement"
+      sampled: "Prélèvement RDC"
+      result: "Résultat Final"
+    age_groups: [5, 15, 25, 35, 45, 60]        # bornes en années : moins de 5, 5-14, 15-24, 25-34, 35-44, 45-59, 60 et plus
+    temperature_range: [34, 43]                # hors de cet intervalle, la température est tenue pour une erreur de saisie (manquante)
+    fever_threshold: 38.0
+
+# Emplacements proposés pour des points de contrôle, d'après les flux portés sur le réseau.
+# Module : python -m src.surveillance.service_location (après python -m src.mobility.flow_assignment)
+siting:
+  # Nombre d'emplacements calculés et classés. Ce n'est pas un paramètre du modèle : la page permet d'en afficher
+  # 10, 20, 30, 50 ou tous, et donne la part des flux captée pour chaque nombre.
+  max_points: 100
+  map_step_m: 300                    # pas des tracés envoyés à la carte (affichage seulement)
