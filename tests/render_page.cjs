@@ -170,6 +170,8 @@ if (AX) {
             entetes: [...table.matchAll(/<th class="n?">([^<]*)</g)].map((m) => m[1]), lignes: table ? table.split("<tr>").length - 2 : 0,
             premiere: [...(table.split("<tbody><tr>")[1] || "").split("</tr>")[0].matchAll(/<td class="n?">([^<]*)</g)].map((m) => m[1]),
             fiche: (h.match(/<ul class="vm-axe">([\s\S]*?)<\/ul>/) || [null, null])[1] == null ? null : [...h.match(/<ul class="vm-axe">([\s\S]*?)<\/ul>/)[1].matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => texte(m[1])),
+            grand: [...h.matchAll(/<div class="vm-axe-g"><span>([^<]*)<\/span><b>([^<]*)<\/b><small>([^<]*)<\/small>/g)].map((m) => [m[1], texte(m[2]), texte(m[3])]),      // chiffres de l'axe écrits en grand
+            grandAvantCarte: h.indexOf('class="vm-axe-grand') < 0 || h.indexOf('<svg class="vm-carte"') < 0 ? null : h.indexOf('class="vm-axe-grand') < h.indexOf('<svg class="vm-carte"'),
             carte: (h.match(/aria-label="Carte : ([^"]*)"/) || [null, null])[1], trace: (h.match(/<path d="M[^"]*" fill="none" stroke="#b8301f" stroke-width="3.2"/g) || []).length,
             legende: /axe le plus court par la route<\/span>/.test(h), localites: [...h.matchAll(/<title>(Localité (?:de départ|d'arrivée|la plus peuplée)[^<]*)<\/title>/g)].map((m) => m[1]),
             attente: /id="axe-attente"/.test(h), notes: [...h.matchAll(/<p class="vm-note"[^>]*>([^<]*)</g)].map((m) => m[1]), sansAxe: h.indexOf("aucun axe par la route</span>") >= 0,

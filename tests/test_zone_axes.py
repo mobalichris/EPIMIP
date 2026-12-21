@@ -379,10 +379,14 @@ def test_du_calcul_a_la_page_l_axe_le_plus_court(tmp_path):
     # tracé relu par la page : de la localité de départ à la localité d'arrivée, de la longueur de la distance parcourue
     assert a["trace"]["km"] == pytest.approx(km, abs=0.06) and a["trace"]["debut"] == pytest.approx([0.004, 0.005], abs=2e-5) and a["trace"]["fin"] == pytest.approx([0.025, 0.005], abs=2e-5)
     assert a["tous"]["manquants"] == 0 and a["tous"]["traces"] == 2 and a["tous"]["nomsFaux"] == 0 and a["tous"]["boutsMax"] < 0.01
-    # paire choisie, affichage « Distance » : la ligne d'indicateurs montre la distance parcourue, le temps, les ponts et les rivières de l'axe
+    # paire choisie, affichage « Distance » : la distance parcourue, le temps, les ponts et les rivières sont écrits en grand au-dessus de la carte (demande du 21/12, 16 h 10),
+    # plus dans la ligne d'indicateurs du haut, qui ne garde que les deux indicateurs du réseau
     kmTexte = f"{X['km'][0]:.1f}".replace(".", ",") + " km"
-    assert [c[0] for c in a["ligne"]] == ["Distance parcourue", "Temps de trajet", "Ponts sur le trajet", "Rivières à traverser", "Villages situés sur le réseau", "Longueur du réseau"]
-    assert a["ligne"][0][1:] == [kmTexte, "de Sur la route (Bunia) à En face (Rwampara), par la route"] and a["ligne"][2][1] == "0" and a["ligne"][3][1:] == ["0", "aucune rivière relevée sur l'axe"]
+    assert [c[0] for c in a["ligne"]] == ["Villages situés sur le réseau", "Longueur du réseau"]
+    grand = a["vue"]["paire"]["grand"]
+    assert [q[0] for q in grand] == ["Distance parcourue", "Temps de trajet", "Ponts sur le trajet", "Rivières à traverser"]
+    assert grand[0][1:] == [kmTexte, "de Sur la route (Bunia) à En face (Rwampara), par la route"] and grand[2][1] == "0" and grand[3][1:] == ["0", "aucune rivière relevée sur l'axe"]
+    assert a["vue"]["depart"]["grand"] == [] and a["vue"]["sans"]["grand"] == [] and a["vue"]["flux"]["grand"] == []      # rien en grand sans paire choisie, ni dans l'affichage « Flux »
     # affichage « Flux » et zone seule : la ligne d'indicateurs reste celle d'avant
     assert [c[0] for c in a["ligneFlux"]][:2] == ["Temps de trajet moyen", "Distance moyenne"] and [c[0] for c in a["ligneDepart"]][:2] == ["Temps de trajet moyen", "Distance moyenne"]
     v = a["vue"]
@@ -392,8 +396,7 @@ def test_du_calcul_a_la_page_l_axe_le_plus_court(tmp_path):
     assert v["depart"]["premiere"][:4] == ["Rwampara", "Ituri", "En face", kmTexte[:-3]] and v["arrivee"]["tableau"] == "Zones de départ"
     assert v["paire"]["titre"] == "Axe le plus court par la route — départ : Bunia, arrivée : Rwampara" and v["paire"]["lignes"] == 1
     assert v["paire"]["fiche"][0].startswith("Départ : Sur la route (zone de santé de Bunia), localité la plus peuplée de la zone, 100 habitants")
-    assert v["paire"]["fiche"][2].startswith("Distance parcourue : " + kmTexte + " par la route la plus rapide") and v["paire"]["fiche"][3] == "Ponts sur le trajet : aucun pont relevé dans OpenStreetMap."
-    assert v["paire"]["fiche"][4] == "Rivières : Aucune rivière à traverser sur cet axe."
+    assert len(v["paire"]["fiche"]) == 2 and v["paire"]["fiche"][1].startswith("Arrivée : En face (zone de santé de Rwampara)")      # sous la carte : les deux localités seulement (aucune rivière sur cet axe)
     for cas in ("sans", "depart", "arrivee", "paire"):
         assert v[cas]["ancien"] is False, cas                                                     # plus de « Villages reliés (%) » ni de distance moyenne dans cet affichage
     assert v["flux"]["titre"] is None                                                             # l'affichage « Flux » n'est pas touché

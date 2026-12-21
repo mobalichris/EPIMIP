@@ -1048,6 +1048,14 @@ function axeRivieres(p, noms) {                // phrase sur les rivières de l'
   return pluriel(p.rivieres, "rivière", "rivières") + " à traverser" + qui + ". " + pluriel(p.franchissements, "franchissement", "franchissements") + ", dont " + nf(p.surPont) + " sur un pont relevé"
     + (hors > 0 ? " et " + nf(hors) + " sans pont relevé (pont non cartographié, gué ou bac)" : "") + ".";
 }
+function axeGrand(P, de, vers) {               // les chiffres de l'axe, écrits en grand au-dessus de la carte (demande du 21/12/2026, 16 h 10) ; de, vers : « localité (zone) »
+  var bloc = function (titre, valeur, detail) { return '<div class="vm-axe-g"><span>' + esc(titre) + "</span><b>" + esc(valeur) + "</b><small>" + esc(detail) + "</small></div>"; };
+  if (!P.relie) return '<div class="vm-axe-grand vm-axe-sans">' + bloc("Distance parcourue et temps de trajet", "Aucun axe par la route", "entre " + de + " et " + vers) + "</div>";
+  return '<div class="vm-axe-grand">' + bloc("Distance parcourue", nfKm(P.km) + " km", "de " + de + " à " + vers + ", par la route")
+    + bloc("Temps de trajet", duree(P.minutes), "par la route la plus rapide, d'après la surface de friction")
+    + bloc("Ponts sur le trajet", nf(P.ponts), "relevés dans OpenStreetMap")
+    + bloc("Rivières à traverser", nf(P.rivieres), !P.rivieres ? "aucune rivière relevée sur l'axe" : pluriel(P.franchissements, "franchissement", "franchissements") + ", dont " + nf(P.surPont) + " sur un pont relevé") + "</div>";
+}
 function odAffichage(D, st) { return st.odAff === "distance" && (distances(D) || axes(D)) ? "distance" : "flux"; }
 function odChoix(D, st) {                      // les quatre listes : province et zone de départ, province et zone d'arrivée (la zone du filtre du haut vaut zone de départ tant qu'aucune province de départ n'est choisie)
   var noms = odNoms(D), prov = function (id) { return noms[id] ? noms[id][1] : ""; };
@@ -1143,6 +1151,7 @@ function odAxes(D, st, L, h, depart, arrivee) {        // affichage « Distance 
     points.push({lon: lr.lon, lat: lr.lat, forme: "rond", c: "#1f4e9e", r: 5.5, titre: "Localité la plus peuplée de la zone de santé " + deNom(nom(ref)) + " : " + lr.nom + habitants(lr)});
     legende.push(["#1f4e9e", "localité d'où partent les axes : " + lr.nom]);
   }
+  if (P) h += axeGrand(P, P.de.nom + " (" + nom(c.a) + ")", P.vers.nom + " (" + nom(c.b) + ")");
   if (P && !P.relie) {
     var isolees = [[P.de, c.a], [P.vers, c.b]].filter(function (q) { return !q[0].principal; }).map(function (q) { return q[0].nom + " (" + nom(q[1]) + ")"; });
     h += note("Aucun axe routier continu entre " + lieuDe(P.de, c.a) + " et " + lieuDe(P.vers, c.b) + " dans le réseau d'OpenStreetMap : fleuve ou rivière sans pont relevé, bac, ou route non cartographiée. "
@@ -1163,10 +1172,7 @@ function odAxes(D, st, L, h, depart, arrivee) {        // affichage « Distance 
             + (l.part == null ? "le plus d'habitants" : nf(100 * l.part, 0) + " % des habitants rattachés") + " de la zone.")) + "</li>";
     };
     fiche = "<ul class=\"vm-axe\">" + bout(P.de, c.a, "Départ") + bout(P.vers, c.b, "Arrivée");
-    if (P.relie) fiche += "<li><b>Distance parcourue :</b> " + esc(nfKm(P.km) + " km par la route la plus rapide ; temps de trajet : " + duree(P.minutes) + ".") + "</li>"
-      + "<li><b>Ponts sur le trajet :</b> " + esc(P.ponts ? pluriel(P.ponts, "pont relevé", "ponts relevés") + " dans OpenStreetMap, sur rivière, ruisseau ou autre obstacle." : "aucun pont relevé dans OpenStreetMap.") + "</li>"
-      + "<li><b>Rivières :</b> " + esc(axeRivieres(P, T ? T.rivieres : null)) + "</li>";
-    else fiche += "<li><b>Axe :</b> aucune route continue entre les deux localités ; la distance, le temps, les ponts et les rivières restent manquants.</li>";
+    if (P.relie && P.rivieres) fiche += "<li><b>Rivières :</b> " + esc(axeRivieres(P, T ? T.rivieres : null)) + "</li>";
     fiche += "</ul>";
   }
   var Z = F[ref], flux = {}, avecFlux = !!Z || !od[ref];                           // flux publiés de la zone choisie : connus une fois ses itinéraires lus (ou si elle n'en a aucun)
@@ -1351,17 +1357,10 @@ function ligneReseau(D, st) {                  // la seule ligne d'indicateurs d
         : pl ? {quoi: "province : " + pl[0], villages: pl[4], p50: pl[5], km: pl[2], troncons: pl[1]}
         : {quoi: nf((D.meta.provinces || []).length) + " provinces", villages: dist.villages, p50: q.p50, km: R.graph.km, troncons: R.graph.edges};
   var X = axeSelection(D, st);
-  if (X) {                                      // paire choisie, affichage « Distance » : l'axe le plus court entre les deux localités (demande du 21/12/2026)
-    var p = X.p, ok = p.relie, nomZ = odNoms(D), de = p.de.nom + " (" + ((nomZ[X.a] || [X.a])[0]) + ")", vers = p.vers.nom + " (" + ((nomZ[X.b] || [X.b])[0]) + ")", vide = "Aucun axe par la route";
-    return [
-      {l: "Distance parcourue", v: ok ? nfKm(p.km) + " km" : null, vide: vide, d: "de " + de + " à " + vers + ", par la route", k: "#5b6675"},
-      {l: "Temps de trajet", v: ok ? duree(p.minutes) : null, vide: vide, d: "par la route la plus rapide, d'après la surface de friction", k: "#5b6675"},
-      {l: "Ponts sur le trajet", v: ok ? nf(p.ponts) : null, vide: vide, d: "relevés dans OpenStreetMap", k: "#5b6675"},
-      {l: "Rivières à traverser", v: ok ? nf(p.rivieres) : null, vide: vide, d: !ok ? "" : !p.rivieres ? "aucune rivière relevée sur l'axe" : pluriel(p.franchissements, "franchissement", "franchissements") + ", dont " + nf(p.surPont) + " sur un pont relevé", k: "#5b6675"},
-      {l: "Villages situés sur le réseau", v: E.villages == null ? null : nf(E.villages), vide: "Non disponible", d: E.quoi + (E.p50 == null ? "" : " ; distance médiane au réseau : " + nf(E.p50, 1) + " m")},
-      {l: "Longueur du réseau", v: E.km == null ? null : nf(E.km) + " km", vide: "Non disponible", d: E.quoi + (E.troncons == null ? "" : " ; " + nf(E.troncons) + " tronçons")}
-    ];
-  }
+  if (X) return [                                // paire choisie, affichage « Distance » : la distance parcourue, le temps, les ponts et les rivières de l'axe sont écrits en grand au-dessus de la carte (demande du 21/12/2026, 16 h 10), plus dans cette ligne
+    {l: "Villages situés sur le réseau", v: E.villages == null ? null : nf(E.villages), vide: "Non disponible", d: E.quoi + (E.p50 == null ? "" : " ; distance médiane au réseau : " + nf(E.p50, 1) + " m")},
+    {l: "Longueur du réseau", v: E.km == null ? null : nf(E.km) + " km", vide: "Non disponible", d: E.quoi + (E.troncons == null ? "" : " ; " + nf(E.troncons) + " tronçons")}
+  ];
   return [
     {l: "Temps de trajet moyen", v: duree(T.minutes), vide: T.vide, d: T.quoi ? T.quoi + ", par la route la plus rapide" : "", k: "#5b6675"},
     {l: "Distance moyenne", v: T.km == null ? null : nf(T.km, T.km < 20 ? 1 : 0) + " km", vide: T.vide, d: !T.quoi ? "" : T.paire ? "par la route, entre les villages des deux zones" : "par la route, pondérée par le flux", k: "#5b6675"},

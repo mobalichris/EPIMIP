@@ -332,8 +332,9 @@ toutes ses zones ; sans aucun choix, la carte montre tous les flux de toutes les
 « Flux », donne la distance et le temps par la route entre n'importe quelles zones des 8 provinces, qu'un flux soit publié ou
 non (carte des distances depuis la zone choisie, tableau de toutes les zones). Depuis le 21/12/2026, à la demande de l'utilisateur, cette distance est celle de
 l'axe le plus court : le chemin le plus rapide par la route (surface de friction) entre la localité la plus peuplée de chaque zone, tracé sur la carte quand
-les deux zones sont choisies ; la ligne d'indicateurs donne alors la distance parcourue, le temps de trajet, le nombre de ponts et le nombre de rivières à
-traverser, et une fiche nomme les deux localités et les rivières (`python -m src.network.osm_crossings`, puis `python -m src.network.zone_axes`). Les ponts et
+les deux zones sont choisies ; la distance parcourue, le temps de trajet, le nombre de ponts et le nombre de rivières à traverser sont alors écrits en grand
+au-dessus de la carte (demande du 21/12/2026, 16 h 10 : ils ne sont plus dans la ligne d'indicateurs du haut de l'onglet), et une fiche sous la carte nomme les
+deux localités et les rivières (`python -m src.network.osm_crossings`, puis `python -m src.network.zone_axes`). Les ponts et
 les rivières sont ceux qu'OpenStreetMap a relevés (attribut `bridge`, lignes d'eau de type `river`) : leur nombre est un minimum. Deux localités qu'aucune
 route continue ne relie n'ont ni distance, ni temps, ni pont, ni rivière : tout reste manquant. Quand le réseau d'une zone est en plusieurs morceaux, la
 localité est prise sur le morceau qui dessert le plus d'habitants de la zone (la fiche le dit). Tant que les axes ne sont pas calculés, l'affichage garde
