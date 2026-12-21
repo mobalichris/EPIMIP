@@ -69,6 +69,8 @@ for (const onglet of ONGLETS) {
       if (/\bNaN\b|undefined|\[object Object\]|Infinity/.test(r[partie])) bilan.defauts.push(onglet + "/" + partie + "/" + JSON.stringify(e));
     }
     if (/page préparée le|ne quitte cet ordinateur|sources : GRID3/.test(r.entete + r.onglets + r.filtres + r.page + r.pied)) bilan.defauts.push(onglet + "/ancien pied de page/" + JSON.stringify(e));
+    // boutons de choix du fichier de mobilité et note « Fichier : … » de l'onglet Mobilité : retirés le 21/12, ils ne doivent revenir dans aucun onglet
+    if (/data-etat="matrix"|· référence</.test(r.page) || (onglet === "mobilite" && /class="vm-note">Fichier : /.test(r.page))) bilan.defauts.push(onglet + "/choix ou note du fichier de mobilité/" + JSON.stringify(e));
     if (!Object.keys(e).length) bilan.textes[onglet] = r.page;
     if (!Object.keys(e).length && onglet === "apercu") {
       bilan.entete = r.entete;

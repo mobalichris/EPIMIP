@@ -1280,7 +1280,7 @@ function hubs(D, st) {                         // onglet « Zones carrefours » 
   var H = D.hubs, m = null, k = 0;
   if (H && D.mobility.length) {
     var ref = D.mobility.findIndex(function (x) { return x.reference; });
-    k = Math.min(st.matrix == null ? Math.max(ref, 0) : (parseInt(st.matrix, 10) || 0), D.mobility.length - 1);
+    k = Math.max(ref, 0);                      // toujours la matrice de référence (la première, à défaut) : les boutons de choix du fichier ont été retirés (demande du 21/12/2026)
     m = D.mobility[k];
   }
   var C = m ? centralites(D, m) : null;
@@ -1290,7 +1290,7 @@ function hubs(D, st) {                         // onglet « Zones carrefours » 
   D.population.zones.forEach(function (z) { zones[z[0]] = [z[1], z[2]]; });
   var nom = function (id) { return zones[id] ? zones[id][0] : id; }, prov = function (id) { return zones[id] ? zones[id][1] : null; };
   var lignes = C.zones.filter(function (l) { return ids.has(l[0]); }).map(function (l) { return [l[0], C._z[l[0]]]; }).sort(function (a, b) { return (b[1][cm[0]] || 0) - (a[1][cm[0]] || 0); });
-  var h = (D.mobility.length > 1 ? "<div>" + choix("matrix", String(k), D.mobility.map(function (x, i) { return [String(i), x.name + (x.reference ? " · référence" : "")]; })) + "</div>" : "");
+  var h = "";
   var composite = C._dispo.some(function (c) { return c[0] === "hci"; }), tete = lignes[0];
   h += kpis([
     {l: "Zones dans le graphe", v: nf(C.nodes), d: "sur " + nf(C.zones_in_perimeter) + " zones suivies ; " + nf(C.zones_absent_from_matrix) + " absentes de la matrice, " + nf(C.zones_without_published_link) + " sans flux publié"},
@@ -1892,11 +1892,10 @@ function carteFlux(D, st, m, choisie) {
 function mobilite(D, st) {
   if (!D.mobility.length) return note("Aucune matrice de mobilité dans data/raw/mobility.");
   var ref = D.mobility.findIndex(function (x) { return x.reference; });
-  var k = Math.min(st.matrix == null ? Math.max(ref, 0) : (parseInt(st.matrix, 10) || 0), D.mobility.length - 1), m = D.mobility[k], s = m.stats, info = D.mobility_info || {};
+  var k = Math.max(ref, 0), m = D.mobility[k], s = m.stats;      // toujours la matrice de référence (la première, à défaut) : les boutons de choix du fichier ont été retirés (demande du 21/12/2026)
   var connu = m.orientation === "row_origin" || m.orientation === "row_destination", ligneDepart = m.orientation === "row_origin";
   var nomZone = function (i) { return m.labels[i]; }, prov = function (i) { return m.perimeter[i] ? m.perimeter[i][1] : "hors périmètre"; };
-  var h = D.mobility.length > 1 ? "<div>" + choix("matrix", String(k), D.mobility.map(function (x, i) { return [String(i), x.name + (x.reference ? " · référence" : "")]; })) + "</div>" : "";
-  h += kpis([
+  var h = kpis([
     {l: "Zones dans le fichier", v: nf(m.zones_in_file), d: "pays entier"},
     {l: "Zones du périmètre retrouvées", v: nf(s.zones), d: D.population ? "sur " + nf(D.population.zones.length) + " zones du projet" : ""},
     {l: "Flux publiés", v: nf(s.published_links), d: "entre zones du périmètre"},
@@ -1904,14 +1903,9 @@ function mobilite(D, st) {
     {l: "Cellules vides", v: nf(s.empty_cells), d: "valeur non publiée, pas un zéro"},
     {l: "Plus petite valeur publiée", v: nf(s.min_published)}
   ]);
-  var sens = !connu ? "Le sens de lecture n'est pas encore importé : lancer python -m src.mobility.observed_flows. Les valeurs de la ligne et de la colonne d'une zone sont affichées côte à côte, sans être interprétées."
-    : "Lecture de ce fichier : la ligne est la zone " + (ligneDepart ? "de départ" : "d'arrivée") + ", la colonne la zone " + (ligneDepart ? "d'arrivée" : "de départ") + " ; "
-      + ({declaree: "cette lecture est déclarée d'après le nom des fichiers, et les fichiers reçus ne permettent pas de la vérifier", confirmee: "cette lecture est confirmée par la comparaison des fichiers",
-          contredite: "cette lecture est contredite par la comparaison des fichiers"}[m.orientation_status] || "statut de cette lecture non renseigné") + ".";
-  h += note("Fichier : " + m.name + " — mois : " + (moisFr(m.period) || "non indiqué dans le nom du fichier") + (m.reference ? " — matrice de référence" + (info.reference_label ? " (" + info.reference_label + ")" : "") : "") + ". "
-    + "Mesure : " + (info.measure || "changements de zone de résidence entre deux mois consécutifs (estimations pondérées de Flowminder)") + (info.use ? " ; usage : " + info.use : "") + ". "
-    + "Les valeurs inférieures à " + nf(info.threshold || 15) + " ne sont pas publiées. " + sens
-    + (m.reference && fluxCalcules(D) ? " Les flux de cette matrice sont portés sur le réseau routier, tronçon par tronçon : voir l'onglet « " + nomOnglet("reseau") + " » (" + nf(100 * D.network.flows.volumes.routed_share, 1) + " % du volume publié entre zones suivies)." : ""));
+  // La note « Fichier : … — mois — matrice de référence. Mesure… Lecture de ce fichier… » a été retirée (demande du 21/12/2026) : ces précisions sont dans l'onglet Méthodes
+  // (« Mobilité observée »). Reste seulement l'avertissement utile au fonctionnement, quand le sens de lecture n'a pas été importé.
+  if (!connu) h += note("Le sens de lecture n'est pas encore importé : lancer python -m src.mobility.observed_flows. Les valeurs de la ligne et de la colonne d'une zone sont affichées côte à côte, sans être interprétées.");
   if (m.orientation_status === "contredite") h += '<p class="vm-alerte"><b>Sens de lecture à corriger.</b> La comparaison des fichiers contredit la lecture déclarée dans config/mobility.yaml.</p>';
   var choisie = st.mobZone;
   if (choisie === "" && st.zone && D.population) {
@@ -3254,7 +3248,7 @@ function methodes(D, st) {
 }
 var SECTIONS = {controle: controle, apercu: apercu, population: population, reseau: reseau, mobilite: mobilite, hubs: hubs, risque: risque, surveillance: surveillance, suivi: suivi, donnees: donnees, methodes: methodes};
 function nomOnglet(cle) { var t = TABS.filter(function (x) { return x[0] === cle; })[0]; return t ? t[1] : cle; }      // nom affiché d'un onglet
-function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", matrix: null, mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", pcMode: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: "", metVue: "", j0: "", j1: "", pcJ0: "", pcJ1: ""}; }
+function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", pcMode: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: "", metVue: "", j0: "", j1: "", pcJ0: "", pcJ1: ""}; }
 /* Bas de page (demande du 21/12/2026, 10 h 08) : bloc institutionnel affiché sous chaque onglet, sur le modèle du bas de page d'E-Mapping DRC.
    Tous ses textes viennent de config/settings.yaml (`interface.footer`), par `meta.footer` ; sans ce bloc, aucun bas de page.
    L'ancien pied de page (date de préparation, lieu de l'outil, sources) a été retiré le même jour à 7 h 41 et n'est pas revenu. */

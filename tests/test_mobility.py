@@ -121,9 +121,14 @@ def test_onglet_mobilite_avec_et_sans_sens(tmp_path):
     d, b = rendu()
     assert d["mobility"][0]["orientation"] is None and d["mobility_info"] is None and b["defauts"] == []
     assert "Zone en ligne" in b["textes"]["mobilite"] and "Zone de départ" not in b["textes"]["mobilite"]       # pas d'import : aucune lecture présumée
+    assert "Le sens de lecture n'est pas encore importé" in b["textes"]["mobilite"]                             # l'avertissement utile au fonctionnement reste, lui
     M.run(settings, registre, CONFIG)
     d, b = rendu()
     assert d["mobility"][0]["orientation"] == "row_origin" and d["mobility"][0]["reference"] is True and b["defauts"] == []
-    assert "Zone de départ" in b["textes"]["mobilite"] and "déclarée d'après le nom des fichiers" in b["textes"]["mobilite"] and "début de l'épidémie" in b["textes"]["mobilite"]
+    assert "Zone de départ" in b["textes"]["mobilite"]
+    # la note « Fichier : … » et les boutons de choix du fichier ont été retirés de l'onglet Mobilité (demande du 21/12) : le sens déclaré et la matrice de référence se lisent dans l'onglet Méthodes
+    assert "Fichier : " not in b["textes"]["mobilite"] and 'data-etat="matrix"' not in b["textes"]["mobilite"] and "n'est pas encore importé" not in b["textes"]["mobilite"]
+    methode = b["methodes"]["textes"][3]
+    assert "déclaré par le nom du fichier, non vérifié" in methode and "début de l'épidémie" in methode
     etats = {m[1]: m[2] for m in d["modules"]}
     assert etats["Mobilité observée (Flowminder)"] == "Fait : 1 matrice(s) ; sens de lecture déclaré, à confirmer"
