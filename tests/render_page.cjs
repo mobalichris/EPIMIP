@@ -384,6 +384,11 @@ bilan.mobiliteClic = (() => {
   return {cliquables: cliquables.length, zones: (defaut.match(/<path class="zone/g) || []).length, noeuds: (defaut.match(/<circle[^>]*data-clic="1" data-etat="mobZone"/g) || []).length,
           premiere, titres: premiere ? titresDe(choisie) : null, aide: /Cliquer sur une zone de la carte affiche ses (départs et ses arrivées|valeurs)/.test(defaut), retour: /cliquer de nouveau sur [^<]* revient à l'ensemble des flux/.test(choisie),
           encoreCliquable: premiere ? zones(choisie).some((z) => z[0] === premiere[0]) : null,
+          liste: /Zone à examiner|<select data-etat="mobZone"/.test(defaut + choisie),      // la liste « Zone à examiner » a été retirée le 21/12 : la zone se choisit sur la carte ou par le filtre du haut
+          filtre: (() => { const z = premiere && D.population.zones.find((x) => x[1] === premiere[1]); if (!z) return null;      // zone du filtre du haut : affichée ; « ensemble » (second clic) : retour à l'ensemble des flux
+            const st = () => Object.assign(page.etatInitial(), {tab: "mobilite", zone: z[0]}), retour = () => Object.assign(st(), {mobZone: "ensemble"});
+            return {rang: page.mobZoneAffichee(D, st()), ensemble: page.mobZoneAffichee(D, retour()), titre: /Liens de mobilité de /.test(page.rendre(D, st()).page), titreEnsemble: /Liens de mobilité entre zones de santé/.test(page.rendre(D, retour()).page),
+                    clicGagne: page.mobZoneAffichee(D, Object.assign(st(), {mobZone: "7"}))}; })(),
           ailleurs: page.TABS.filter((o) => o[0] !== "mobilite").filter((o) => /vm-zclic|data-etat="mobZone"/.test(page.rendre(D, Object.assign(page.etatInitial(), {tab: o[0]})).page)).map((o) => o[0])};
 })();
 // calendriers (demande du 21/12) : deux champs de date « Du » et « Au » à la place des listes de semaines ; un jour désigne la semaine qui le contient

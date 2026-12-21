@@ -216,10 +216,13 @@ def test_des_flux_au_tableau_de_bord(tmp_path):
     assert "Liens de mobilité de Bunia" in p["zone"] and p["zone"].count('stroke="#7a1410"') == 1 and p["zone"].count('stroke="#143a7b"') == 1 and "#f6c544" in p["zone"]
     assert "1er rang sur 2 zones" in p["zone"] or "rang sur 2 zones" in p["zone"]
     assert p["arrivees"].count('stroke="#7a1410"') == 1 and p["arrivees"].count('stroke="#143a7b"') == 0 and "1 liens publiés de la zone choisie" in p["arrivees"]
-    # clic sur une zone de la carte de l'onglet Mobilité (demande du 21/12) : la zone est choisie comme par la liste « Zone à examiner » ; ses départs et ses arrivées s'affichent
+    # clic sur une zone de la carte de l'onglet Mobilité (demande du 21/12) : ses départs et ses arrivées s'affichent ; la liste « Zone à examiner » a été retirée le même jour
     mc = b["mobiliteClic"]
     assert mc["cliquables"] == 2 and mc["zones"] >= 2 and 1 <= mc["noeuds"] <= 2 and mc["aide"] and mc["retour"] and mc["encoreCliquable"] and mc["ailleurs"] == []
     assert mc["titres"] == ["Liens de mobilité de " + mc["premiere"][1], "Départs de " + mc["premiere"][1], "Arrivées à " + mc["premiere"][1], "Zones liées à " + mc["premiere"][1]]
+    assert mc["liste"] is False and "Zone à examiner" not in p["mobilite"] and "Zone à examiner" not in p["zone"]
+    # la zone du filtre du haut s'affiche d'elle-même ; un second clic sur elle (« ensemble ») revient à l'ensemble des flux ; une zone cliquée l'emporte sur le filtre
+    assert mc["filtre"] == {"rang": mc["premiere"][0], "ensemble": "", "titre": True, "titreEnsemble": True, "clicGagne": "7"}
     # onglet Hubs : les mots des équipes (« zones carrefours », « fréquentation », « zone de passage »), le nom technique entre parenthèses
     for texte in ("Zones carrefours : mesures par zone de santé", "Carte des zones carrefours : fréquentation (PageRank)", "Première zone carrefour", "Zone de passage (intermédiarité)",
                   "Non calculé : poids à fixer", "Liens les plus empruntés par les chemins les plus courts"):

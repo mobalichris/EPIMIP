@@ -1882,7 +1882,7 @@ function carteFlux(D, st, m, choisie) {
     + (parZone ? (connu ? '<div><div class="vm-kpi-l" style="margin-bottom:5px">Liens affichés</div>' + choix("mobLiens", st.mobLiens || "deux", [["deux", "Arrivées et départs"], ["arrivees", "Arrivées"], ["departs", "Départs"]]) + "</div>" : "")
       : '<div><div class="vm-kpi-l" style="margin-bottom:5px">Liens affichés</div>' + choix("mobNb", st.mobNb === "tous" ? "tous" : String(parseInt(st.mobNb, 10) || 80), [["80", "80 plus forts"], ["200", "200 plus forts"], ["tous", "Tous"]]) + "</div>")
     + "</div>";
-  var rangZone = {};                          // rang de chaque zone dans la matrice : c'est la valeur du choix « Zone à examiner »
+  var rangZone = {};                          // rang de chaque zone dans la matrice : c'est la valeur de l'état mobZone
   Object.keys(m.perimeter).forEach(function (i) { if (F.id[i]) rangZone[F.id[i]] = i; });
   h += carteZones(D, {ids: ids, valeurs: valeurs, libelle: libelle, fmt: fmt, divergent: fond === "solde", palette: cm ? ROUGES : null, largeur: 1000, hauteur: 600, cadre: cadre,
     accent: moi, accentOr: true, liens: liens, arcs: true, sens: connu, legendeLiens: legende, noms: premiers,
@@ -1896,6 +1896,16 @@ function carteFlux(D, st, m, choisie) {
   texte = (connu ? "Cliquer sur une zone de la carte affiche ses départs et ses arrivées" : "Cliquer sur une zone de la carte affiche ses valeurs") + (parZone ? " ; cliquer de nouveau sur " + nom(moi) + " revient à l'ensemble des flux. " : ". ") + texte;
   texte += "Chaque zone est placée à son point d'ancrage : la position moyenne de ses villages, pondérée par leur population." + (parZone ? " Les échanges avec les zones hors des provinces suivies ne sont pas tracés ; ils restent dans le tableau." : "");
   return carte(parZone ? "Liens de mobilité de " + nom(moi) : "Liens de mobilité entre zones de santé" + (st.province ? " — " + st.province : ""), h + '<p class="vm-kpi-d">' + esc(texte) + "</p>");
+}
+function mobZoneAffichee(D, st, m) {            // rang, dans la matrice, de la zone dont l'onglet Mobilité montre les départs et les arrivées ; "" : l'ensemble des flux
+  if (!m) { var ref = D.mobility.findIndex(function (x) { return x.reference; }); m = D.mobility[Math.max(ref, 0)]; }
+  if (!m || st.mobZone === "ensemble") return "";      // « ensemble » : retour demandé par un second clic sur la zone, même si le filtre du haut porte une zone
+  if (st.mobZone !== "" && st.mobZone != null) return String(st.mobZone);
+  if (st.zone && D.population) {               // sans zone cliquée : la zone du filtre du haut, si elle est dans la matrice
+    var z = D.population.zones.find(function (x) { return x[0] === st.zone; });
+    return Object.keys(m.perimeter).find(function (i) { return z && m.perimeter[i][0] === z[1] && m.perimeter[i][1] === z[2]; }) || "";
+  }
+  return "";
 }
 function mobilite(D, st) {
   if (!D.mobility.length) return note("Aucune matrice de mobilité dans data/raw/mobility.");
@@ -1915,14 +1925,7 @@ function mobilite(D, st) {
   // (« Mobilité observée »). Reste seulement l'avertissement utile au fonctionnement, quand le sens de lecture n'a pas été importé.
   if (!connu) h += note("Le sens de lecture n'est pas encore importé : lancer python -m src.mobility.observed_flows. Les valeurs de la ligne et de la colonne d'une zone sont affichées côte à côte, sans être interprétées.");
   if (m.orientation_status === "contredite") h += '<p class="vm-alerte"><b>Sens de lecture à corriger.</b> La comparaison des fichiers contredit la lecture déclarée dans config/mobility.yaml.</p>';
-  var choisie = st.mobZone;
-  if (choisie === "" && st.zone && D.population) {
-    var z = D.population.zones.find(function (x) { return x[0] === st.zone; });
-    choisie = Object.keys(m.perimeter).find(function (i) { return z && m.perimeter[i][0] === z[1] && m.perimeter[i][1] === z[2]; }) || "";
-  }
-  var dansProvince = Object.keys(m.perimeter).filter(function (i) { return !st.province || m.perimeter[i][1] === st.province; })
-    .sort(function (a, b) { return m.perimeter[a][0].localeCompare(m.perimeter[b][0], "fr"); });
-  h += '<div class="vm-filtres" style="padding:0">' + selecteur("mobZone", "Zone à examiner", choisie, [["", "Flux les plus forts"]].concat(dansProvince.map(function (i) { return [i, m.perimeter[i][0] + " (" + m.perimeter[i][1] + ")"]; }))) + "</div>";
+  var choisie = mobZoneAffichee(D, st, m);      // la liste « Zone à examiner » a été retirée (demande du 21/12/2026) : la zone se choisit d'un clic sur la carte, ou par le filtre « Zone de santé » du haut
   h += carteFlux(D, st, m, choisie);
   if (choisie === "" || !m.perimeter[choisie]) {
     var liens = m.links.filter(function (l) { return l[0] !== l[1] && (!st.province || prov(l[0]) === st.province || prov(l[1]) === st.province); }).sort(function (a, b) { return b[2] - a[2]; });
@@ -3610,6 +3613,7 @@ function demarrer() {
   }
   function choisirSurCarte(cle, val) {           // point cliqué sur une carte : la vue de la carte ne bouge pas ; l'équipement du point s'affiche sur la carte, sa fiche complète dessous
     if (cle === "pcPoint") st.pcDepuis = "carte";
+    if (cle === "mobZone") { regler(cle, mobZoneAffichee(D, st) === val ? "ensemble" : val); return; }      // zone de la carte de l'onglet Mobilité : un second clic sur la zone affichée revient à l'ensemble des flux
     regler(cle, st[cle] === val ? "" : val);
   }
   doc.addEventListener("click", function (ev) {
@@ -3655,7 +3659,7 @@ function demarrer() {
   afficher();
 }
 
-var api = {pcMode: pcMode, pointsProposes: pointsProposes, choisirJour: choisirJour, semaineDuJour: semaineDuJour, bornesCalendrier: bornesCalendrier, calendriers: calendriers, finSemaine: finSemaine, estJour: estJour, nomOnglet: nomOnglet, methodes: methodes, metListe: metListe, metStatuts: MET_STATUTS, tableModules: tableModules, lieuPage: lieuPage, pied: pied, epidemio: epidemio, ajouts: ajouts, ajoutEnPlace: ajoutEnPlace, ajoutSuivi: ajoutSuivi, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
+var api = {mobZoneAffichee: mobZoneAffichee, pcMode: pcMode, pointsProposes: pointsProposes, choisirJour: choisirJour, semaineDuJour: semaineDuJour, bornesCalendrier: bornesCalendrier, calendriers: calendriers, finSemaine: finSemaine, estJour: estJour, nomOnglet: nomOnglet, methodes: methodes, metListe: metListe, metStatuts: MET_STATUTS, tableModules: tableModules, lieuPage: lieuPage, pied: pied, epidemio: epidemio, ajouts: ajouts, ajoutEnPlace: ajoutEnPlace, ajoutSuivi: ajoutSuivi, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
 root.EMIP_PAGE = api;
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 if (root.document) { if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", demarrer); else demarrer(); }

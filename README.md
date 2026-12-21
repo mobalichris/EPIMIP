@@ -112,6 +112,8 @@ Clic sur une zone, onglet Mobilité (demande du 21/12/2026) : un clic sur une zo
 « Zone à examiner » : ses liens, ses départs, ses arrivées, son solde et le tableau de ses zones partenaires s'affichent. Un second clic sur la zone choisie revient
 à l'ensemble des flux. Un clic sur un lien tracé par-dessus une zone choisit la zone située dessous ; faire glisser la carte ne choisit rien. Les zones absentes de
 la matrice ne sont pas cliquables. Option `clicZone` de `carteZones` dans `app/emip.js` ; classe `vm-zclic`.
+La liste « Zone à examiner » a été retirée de l'onglet le même jour, à la demande de l'utilisateur : la zone se choisit par un clic sur la carte, ou par le filtre
+« Zone de santé » du haut de la page ; un second clic sur la zone affichée revient toujours à l'ensemble des flux (`mobZoneAffichee`).
 
 Ce qui part (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `Ouvrir EMIP.command`,
 `Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`, le sceau de
