@@ -39,3 +39,16 @@ zone_distances:
   processes: 0                       # processus de calcul ; 0 = un par cœur de l'ordinateur
   batch: 16                          # points de départ traités ensemble (réglage de mémoire, sans effet sur le résultat)
   chunk: 256                         # points de départ par fichier de reprise (sans effet sur le résultat)
+
+# Axe routier le plus court entre deux zones de santé : distance parcourue, temps, ponts et rivières traversées
+# (python -m src.network.osm_crossings puis python -m src.network.zone_axes ; affiché dans « Départ et arrivée › Distance »).
+# Lieu de départ et d'arrivée : la localité la plus peuplée de chaque zone (choix de l'utilisateur, 21/12/2026),
+# prise sur le morceau de réseau qui dessert le plus d'habitants de la zone. Aucun centroïde.
+zone_axes:
+  roads_file: geographic/hotosm/roads/hotosm_cod_roads_osm_gpkg/roads.gpkg                 # attribut bridge des voies
+  waterways_file: geographic/hotosm/waterways/hotosm_cod_waterways_osm_gpkg/waterways.gpkg
+  river_kinds: [river]               # types de voie d'eau comptés comme rivière ; les ruisseaux (stream) ne le sont pas
+  bbox_margin_deg: 0.05              # marge autour du réseau pour lire les rivières
+  grid_cell_deg: 0.01                # grille de recherche des croisements route-rivière (sans effet sur le résultat)
+  batch: 8                           # zones de départ traitées ensemble (réglage de mémoire, sans effet sur le résultat)
+  simplify_tolerance_deg: 0.0003     # allègement des tracés envoyés à la carte (environ 33 m ; affichage seulement)

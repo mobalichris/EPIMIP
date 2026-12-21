@@ -11,7 +11,8 @@ Deux versions de l'outil (décision de l'utilisateur, 19 décembre 2026) :
     à une adresse publique. Elle est refaite par cette commande, puis envoyée par « git push », à chaque mise à jour.
 
 Ce qui part (liste blanche) : la page et le code, et, sauf --sans-chiffres, les données préparées pour la page
-(app/data/emip_data.js, app/data/reseau/, app/data/od/ : des comptes par zone, aire, semaine et point de contrôle).
+(app/data/emip_data.js, app/data/reseau/, app/data/od/, app/data/axes/ : des comptes par zone, aire, semaine et point de contrôle,
+et le tracé des axes routiers entre zones).
 Ce qui ne part jamais : data/ (liste linéaire, liste nominative des alertes, classeurs, rasters, résultats), logs/, .env,
 la clé Google de app/carte_cles.js, les images de app/assets/ autres que l'emblème de l'en-tête, les documents de travail.
 
@@ -49,9 +50,9 @@ DOSSIERS = {
 IMAGES = ("app/assets/embleme.png",)
 TAILLE_MAX_IMAGE = 500_000
 # Chiffres de la page : seuls ces fichiers de app/data/ peuvent partir, et seulement dans la version statique.
-CHIFFRES = re.compile(r"^app/data/(emip_data\.js|reseau/[A-Za-z0-9_.\-]+\.js|od/[A-Za-z0-9_.\-]+\.js)$")
+CHIFFRES = re.compile(r"^app/data/(emip_data\.js|reseau/[A-Za-z0-9_.\-]+\.js|od/[A-Za-z0-9_.\-]+\.js|axes/[A-Za-z0-9_.\-]+\.js)$")
 HORS_PAGE = ("app/data/reseau/index.json",)                     # index de travail de l'export, que la page ne lit pas : laissé sans le signaler
-DEBUT_CHIFFRES = {"app/data/emip_data.js": "window.EMIP_DATA", "app/data/reseau/": "window.EMIP_", "app/data/od/": "window.EMIP_OD"}
+DEBUT_CHIFFRES = {"app/data/emip_data.js": "window.EMIP_DATA", "app/data/reseau/": "window.EMIP_", "app/data/od/": "window.EMIP_OD", "app/data/axes/": "window.EMIP_AXE"}
 # Écrits par le script dans la version (absents du projet).
 ECRITS = {".nojekyll": b""}                                      # GitHub Pages sert alors les fichiers tels quels
 # Jamais copiés, même si une liste ci-dessus venait à les nommer.

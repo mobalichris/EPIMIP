@@ -55,6 +55,9 @@ FICHIERS = {
     "network_zones": "processed/networks/village_attachment_by_zone.csv",
     "zone_distances": "processed/networks/zone_distances.csv",
     "zone_distances_report": "processed/networks/zone_distances_report.json",
+    "zone_axes_report": "processed/networks/zone_axes_report.json",
+    "zone_axes_anchors": "processed/networks/zone_axes_anchors.csv",
+    "osm_crossings_report": "processed/networks/osm_crossings_report.json",
 }
 SENS = {"declaree": "déclaré, à confirmer", "confirmee": "confirmé", "contredite": "contredit, à corriger"}
 EPI_COLONNES = ["alerts", "confirme", "probable", "suspect", "non_cas", "autre", "non_classe", "cases"]

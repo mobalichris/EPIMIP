@@ -626,6 +626,9 @@ def build(settings: Settings, registry: ProvinceRegistry, geo="auto", points="au
     # ---- distance et temps par la route entre toutes les zones (indépendants des flux)
     if data.get("network"):
         data["network"]["distances"] = distances_block(t.get("zone_distances"), t.get("zone_distances_report"), actives)
+        # ---- axe le plus court entre deux zones : distance parcourue, temps, ponts, rivières ; tracés écrits dans app/data/axes/
+        from src.monitoring import axes_maps
+        data["network"]["axes"] = axes_maps.export(root, t.get("zone_axes_anchors"), t.get("zone_axes_report"), t.get("osm_crossings_report"), actives)
 
     # ---- fichiers fournis
     for dossier, contenu in ((t["user_inventory"] or {}).get("folders") or {}).items():
@@ -636,7 +639,7 @@ def build(settings: Settings, registry: ProvinceRegistry, geo="auto", points="au
                                       feuille.get("rows") or (feuille.get("matrix") or {}).get("n_rows"), "erreur" if "error" in f else "lu"])
     data["runs"] = [[nom, str((t[cle] or {}).get("generated_at", ""))[:16].replace("T", " ") or None]
                     for nom, cle in (("Import géographique", "geo_report"), ("Population", "pop_report"),
-                                     ("Réseau routier", "network_report"), ("Import épidémiologique", "epi_report"), ("Mobilité observée", "mobility_report"), ("Affectation des flux au réseau", "flow_report"), ("Distances entre zones", "zone_distances_report"), ("Zones carrefours (centralité des zones)", "hub_report"), ("Indices de risque", "risk_report"), ("Emplacements proposés", "siting_report"), ("Emplacements pesés par l'épidémiologie", "siting_epi_report"),
+                                     ("Réseau routier", "network_report"), ("Import épidémiologique", "epi_report"), ("Mobilité observée", "mobility_report"), ("Affectation des flux au réseau", "flow_report"), ("Distances entre zones", "zone_distances_report"), ("Axes entre zones : ponts et rivières", "zone_axes_report"), ("Zones carrefours (centralité des zones)", "hub_report"), ("Indices de risque", "risk_report"), ("Emplacements proposés", "siting_report"), ("Emplacements pesés par l'épidémiologie", "siting_epi_report"),
                                      ("Points d'entrée et de contrôle", "cp_report"), ("Inventaire des données fournies", "user_inventory"))]
     return data
 

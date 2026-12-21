@@ -1,0 +1,2 @@
+window.EMIP_AXE = window.EMIP_AXE || {};
+window.EMIP_AXE["IQjyCunMvUt"] = {"zs":"IQjyCunMvUt","t":[148,144,240,1280,144,241,159,148,250,160,148,251,1274,159,269,1268,160,270,144,1279,242],"r":{"I9d1F9TGn33":[61],"ThkZT6koPKj":[61,110,7],"S8Vd8dUvIqT":[52,20]}};

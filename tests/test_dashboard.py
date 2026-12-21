@@ -353,9 +353,9 @@ def test_page_rendue_sans_defaut(tmp_path):
     # noms choisis par l'utilisateur le 21/12 pour les anciens onglets « Réseau » et « Hubs » ; les textes qui citent ces onglets suivent
     assert sp["onglets"][:4] == ["Vue d'ensemble", "Routes et trajets*", "Mobilité", "Zones carrefours"] and not any(x.startswith(("Réseau", "Hubs")) for x in sp["onglets"])     # * : onglet ouvert
     assert "Onglet « Routes et trajets », sous-bouton « Population »" in b["methodes"]["textes"][1] and "Ouvrir Routes et trajets<" in b["methodes"]["textes"][1]
-    assert "Onglet « Zones carrefours » ; dégradé" in b["methodes"]["textes"][6] and "Ouvrir Zones carrefours<" in b["methodes"]["textes"][6]
+    assert "Onglet « Zones carrefours » ; dégradé" in b["methodes"]["textes"][7] and "Ouvrir Zones carrefours<" in b["methodes"]["textes"][7]
     # « Points de contrôle proposés » se trouve dans l'onglet Points de contrôle (déplacé de l'onglet Zones carrefours le 21/12)
-    assert "Onglet Points de contrôle, sous-bouton « Points de contrôle proposés »" in b["methodes"]["textes"][10] and b["methodes"]["ouvrir"][10] == ["controle", "risque"]
+    assert "Onglet Points de contrôle, sous-bouton « Points de contrôle proposés »" in b["methodes"]["textes"][11] and b["methodes"]["ouvrir"][11] == ["controle", "risque"]
     assert not any("Onglet Réseau" in x or "Onglet Hubs" in x or "Ouvrir Réseau" in x or "Ouvrir Hubs" in x for x in b["methodes"]["textes"])
     assert sp["boutons"][0] == "Réseau et flux par tronçon" and sp["boutons"][-1] == "Population*" and sp["boutonsReseau"][0] == "Réseau et flux par tronçon*" and sp["boutonsReseau"][-1] == "Population"
     assert sp["chiffres"] and sp["carte"] and sp["reseauIntact"]
@@ -407,12 +407,12 @@ def test_page_rendue_sans_defaut(tmp_path):
     assert ep["onglet"] is False and ep["adresseVersApercu"] is True and ep["ouvert"] == "Vue d'ensemble" and ep["cite"] == 0 and ep["defaut"] is False
     assert sp["onglets"] == ["Vue d'ensemble", "Routes et trajets*", "Mobilité", "Zones carrefours", "Points de contrôle", "Risque", "Surveillance", "Suivi", "Données", "Méthodes"]
     assert b["textes"]["epidemio"] == b["textes"]["apercu"] and "Cas confirmés par semaine" in ep["texte"] and "Classification non reconnue" not in ep["texte"]
-    assert b["methodes"]["ouvrir"][7] == ["apercu", "suivi", "donnees"]
+    assert b["methodes"]["ouvrir"][8] == ["apercu", "suivi", "donnees"]
     assert b["points"] == [["Poste A", "Bunia", "Ituri"], ["Poste B", None, None], ["Poste C", "Beni", "Nord-Kivu"], ["Poste D", None, None]]
     # onglet Méthodes (demande du 20/12) : dernier onglet, une méthode à la fois, aucun filtre, aucun réglage supposé
     m = b["methodes"]
-    assert m["ids"] == ["principes", "population", "reseau", "mobilite", "flux", "distances", "carrefours", "epidemio", "risque", "points", "emplacements"]
-    assert m["menu"][0] == "Principes communs*" and len(m["menu"]) == 11 and m["inconnue"] == "Principes communs*" and m["filtres"] == ""
+    assert m["ids"] == ["principes", "population", "reseau", "mobilite", "flux", "distances", "axes", "carrefours", "epidemio", "risque", "points", "emplacements"]
+    assert m["menu"][0] == "Principes communs*" and len(m["menu"]) == 12 and m["inconnue"] == "Principes communs*" and m["filtres"] == ""
     assert m["unSeul"] and m["sansFiltre"] and m["export"] and m["statutsInconnus"] == [] and all(m["titres"])
     for blocs in m["blocs"][1:]:                                                       # chaque méthode : données, calcul, réglages, limites, commande
         assert blocs[0] == "Données utilisées" and "Réglages et conventions" in blocs and "Limites" in blocs and blocs[-1] == "Pour refaire le calcul"
@@ -424,9 +424,13 @@ def test_page_rendue_sans_defaut(tmp_path):
             assert c.startswith("python -m src.") and importlib.util.find_spec(c.split()[-1]) is not None
     regl = {r[0]: r for reglages in m["reglages"] for r in reglages}
     # projet d'essai : ni réseau, ni risque, ni zones carrefours calculés → le réglage est dit non disponible, jamais remplacé par une valeur supposée
-    for nom in ("Distance maximale de rattachement d'un village", "Poids de l'indice combiné", "Fenêtre", "Amortissement du calcul de la fréquentation", "Part du flux publié portée sur le réseau"):
+    for nom in ("Distance maximale de rattachement d'un village", "Poids de l'indice combiné", "Fenêtre", "Amortissement du calcul de la fréquentation", "Part du flux publié portée sur le réseau",
+                "Paires de zones reliées par un axe", "Voies de pont relevées dans le réseau", "Rivières lues"):
         assert regl[nom][1] is None
+    # axe le plus court (21/12) : le lieu de départ et d'arrivée est une décision de l'utilisateur ; sans calcul, aucun axe n'est affiché et l'affichage « Distance » garde l'ancienne moyenne
+    assert regl["Lieu de départ et d'arrivée"][1:] == ["localité la plus peuplée de la zone", "decision"] and b["axes"] is None
     textes = dict(zip(m["ids"], m["textes"]))
+    assert "pas une distance à vol d" in textes["axes"] and "jamais zéro" in textes["axes"]
     assert "non disponible : module non lancé" in textes["risque"] and "non disponible : module non lancé" in textes["reseau"]
     assert "5 000" not in textes["reseau"] and "0,85" not in textes["carrefours"]
     assert regl["Définition du cas"][2] == "aconfirmer" and "jamais remplacée par zéro" in textes["mobilite"] and "Aucun centroïde" in textes["principes"]

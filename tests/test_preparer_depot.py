@@ -35,6 +35,8 @@ def projet(tmp: Path) -> Path:
         # --- chiffres préparés pour la page : ne partent qu'avec la version statique
         "app/data/emip_data.js": 'window.EMIP_DATA = {"zones": [["Bunia", 12], ["Beni", 3]], "points": ["Poste Alpha"]};\n',
         "app/data/od/zone.js": 'window.EMIP_OD = window.EMIP_OD || {};\nwindow.EMIP_OD["z"] = {"p": [1, 2]};\n',
+        "app/data/axes/axes.js": 'window.EMIP_AXES = {"v": 1, "l": [], "z": {}, "r": ["Lowa"]};\n',
+        "app/data/axes/zone.js": 'window.EMIP_AXE = window.EMIP_AXE || {};\nwindow.EMIP_AXE["z"] = {"t": [1, 0, 0]};\n',
         "app/data/reseau/zone.js": 'window.EMIP_RESEAU = window.EMIP_RESEAU || {};\nwindow.EMIP_RESEAU["z"] = {"nom": "Bunia"};\n',
         "app/data/notes.txt": "CONTENU-IMPREVU\n", "app/data/reseau/index.json": '{"CONTENU-INDEX": 1}\n',
         # --- ce qui doit rester sur l'ordinateur
@@ -60,7 +62,7 @@ CODE = sorted([
     "documentation/cahier_des_charges.md", "config/provinces.yaml", "config/unit_aliases.csv", "src/__init__.py", "src/module.py",
     "scripts/__init__.py", "scripts/preparer_depot.py", "tests/test_module.py", "tests/render_page.cjs",
 ])
-CHIFFRES = ["app/data/emip_data.js", "app/data/od/zone.js", "app/data/reseau/zone.js"]
+CHIFFRES = ["app/data/emip_data.js", "app/data/axes/axes.js", "app/data/axes/zone.js", "app/data/od/zone.js", "app/data/reseau/zone.js"]      # dans l'ordre de lecture : le fichier principal, puis les dossiers
 STATIQUE = sorted(CODE + CHIFFRES + [".nojekyll"])
 JAMAIS = (CLE, "vraimotdepasse", "Fictif Alpha", NUMERO, "AL-2026-0001", "CONTENU-")
 
@@ -95,8 +97,8 @@ def test_version_statique_la_page_part_avec_ses_chiffres(tmp_path):
                                                "documentation/architecture.md", "_a_supprimer", "collecte_donnees_mobilite.py"]
     assert sorted(c for c, _, bloquant in bilan["refuses"] if not bloquant) == ["app/data/notes.txt", "src/classeur_oublie.xlsx", "tests/essai.json"]
     texte = depot.compte_rendu(bilan)
-    assert "Version statique" in texte and "29 fichiers" in texte and "PUBLIÉS avec la version : 3 fichiers" in texte
-    assert "aucun dans les 3 fichiers de données de la page" in texte and "aucune donnée brute, aucune clé, aucun mot de passe" in texte
+    assert "Version statique" in texte and "31 fichiers" in texte and "PUBLIÉS avec la version : 5 fichiers" in texte
+    assert "aucun dans les 5 fichiers de données de la page" in texte and "aucune donnée brute, aucune clé, aucun mot de passe" in texte
     assert all(interdit not in texte for interdit in JAMAIS)
     # le projet n'a pas bougé
     assert (racine / "app/carte_cles.js").read_text(encoding="utf-8").count(CLE) == 1 and (racine / "data/friction.tif").exists()
@@ -128,7 +130,7 @@ def test_version_sans_chiffres_seul_le_code_part(tmp_path):
     # une version statique écrite auparavant au même endroit : ses chiffres sont signalés, pas supprimés
     depot.preparer(racine)
     bilan = depot.preparer(racine, chiffres=False)
-    assert bilan["en_trop"] == sorted(CHIFFRES + [".nojekyll"]) and sorted(c for c, _ in bilan["suspects"]) == CHIFFRES and (sortie / CHIFFRES[0]).exists()
+    assert bilan["en_trop"] == sorted(CHIFFRES + [".nojekyll"]) and sorted(c for c, _ in bilan["suspects"]) == sorted(CHIFFRES) and (sortie / CHIFFRES[0]).exists()
 
 
 @pytest.mark.parametrize("contenu, raison", [

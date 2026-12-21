@@ -33,6 +33,8 @@ python -m src.network.road_network             # graphe routier, villages situé
 python -m src.network.edge_weights             # temps de parcours (raster de friction) et population rattachée par tronçon
 python -m src.mobility.flow_assignment         # flux de mobilité par tronçon et itinéraires par paire de zones (matrice de référence portée sur le réseau, 15 à 20 min)
 python -m src.network.zone_distances           # distance et temps par la route entre toutes les zones de santé, avec ou sans flux publié (SciPy ; environ 15 min)
+python -m src.network.osm_crossings            # ponts (attribut bridge) et rivières (type river) d'OpenStreetMap, pour les axes entre zones (quelques secondes)
+python -m src.network.zone_axes                # axe le plus court entre zones : distance parcourue, temps, ponts et rivières traversées (SciPy ; environ 2 min)
 python -m src.network.hub_detection            # centralité des zones de santé dans le graphe des flux publiés (quelques secondes)
 python -m src.surveillance.control_points      # points d'entrée et de contrôle : registre, activité, alertes (comptes seulement)
 python -m src.surveillance.service_location    # emplacements proposés pour des points de contrôle, d'après les flux portés sur le réseau
@@ -125,7 +127,7 @@ Ce qui part (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.e
 `Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`, le sceau de
 l'en-tête `app/assets/embleme.png`), `config/`,
 `src/`, `scripts/`, `tests/`, le cahier des charges, et les chiffres préparés pour la page : `app/data/emip_data.js`,
-`app/data/reseau/`, `app/data/od/` (comptes par zone, aire de santé, semaine et point de contrôle ; cartes par zone ; flux).
+`app/data/reseau/`, `app/data/od/`, `app/data/axes/` (comptes par zone, aire de santé, semaine et point de contrôle ; cartes par zone ; flux ; tracés des axes entre zones).
 
 Ce qui ne part jamais : tout `data/` (liste linéaire, liste nominative des alertes, classeurs, rasters, résultats), `logs/`, `.env`,
 `app/carte_cles.js` (clé Google ; le dépôt reçoit le modèle vide `app/carte_cles.exemple.js`), les autres images de `app/assets/`,
@@ -328,8 +330,15 @@ toutes les zones sont proposées, des deux côtés) ; la carte montre les routes
 du départ vers l'arrivée, de l'arrivée vers le départ ou les deux sens réunis. Une province choisie sans zone donne les flux de
 toutes ses zones ; sans aucun choix, la carte montre tous les flux de toutes les zones. Le bouton « Distance », à côté de
 « Flux », donne la distance et le temps par la route entre n'importe quelles zones des 8 provinces, qu'un flux soit publié ou
-non (carte des distances depuis la zone choisie, tableau de toutes les zones ; méthode au §4 quater bis). Les cartes par tronçon sont lues à la demande dans
-`app/data/reseau/` et `app/data/od/` (un fichier par zone).
+non (carte des distances depuis la zone choisie, tableau de toutes les zones). Depuis le 21/12/2026, à la demande de l'utilisateur, cette distance est celle de
+l'axe le plus court : le chemin le plus rapide par la route (surface de friction) entre la localité la plus peuplée de chaque zone, tracé sur la carte quand
+les deux zones sont choisies ; la ligne d'indicateurs donne alors la distance parcourue, le temps de trajet, le nombre de ponts et le nombre de rivières à
+traverser, et une fiche nomme les deux localités et les rivières (`python -m src.network.osm_crossings`, puis `python -m src.network.zone_axes`). Les ponts et
+les rivières sont ceux qu'OpenStreetMap a relevés (attribut `bridge`, lignes d'eau de type `river`) : leur nombre est un minimum. Deux localités qu'aucune
+route continue ne relie n'ont ni distance, ni temps, ni pont, ni rivière : tout reste manquant. Quand le réseau d'une zone est en plusieurs morceaux, la
+localité est prise sur le morceau qui dessert le plus d'habitants de la zone (la fiche le dit). Tant que les axes ne sont pas calculés, l'affichage garde
+l'ancienne distance moyenne entre villages (`python -m src.network.zone_distances`), qui reste utilisée par l'affichage « Flux ». Les cartes par tronçon sont
+lues à la demande dans `app/data/reseau/` et `app/data/od/` (un fichier par zone), les tracés des axes dans `app/data/axes/`.
 
 La page ne contient que des comptes par zone, par aire et par semaine : la liste linéaire reste dans
 `data/raw`, et aucun nom, téléphone ni adresse n'est écrit dans `app/data/emip_data.js`.

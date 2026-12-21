@@ -22,6 +22,10 @@ const provinceDe = (id) => { const l = D.population ? D.population.zones.find((x
 // … et toutes les zones de la province de la première, pour rendre un choix par province (la page lit alors les itinéraires de chacune)
 const provOD = zonesOD.length ? provinceDe(zonesOD[0]) : "", zonesProvOD = od && D.population && provOD ? D.population.zones.filter((x) => x[2] === provOD && od[x[0]]).map((x) => x[0]) : [];
 for (const z of new Set(zonesOD.concat(zonesProvOD))) { const f = path.join(path.dirname(path.resolve(process.argv[3])), "od", od[z].file); vm.runInContext(fs.readFileSync(f, "utf8"), w, {filename: f}); }
+// axes entre zones (distance parcourue, ponts, rivières), s'ils sont calculés : le réseau des axes et l'arbre de quelques zones de départ, lus comme la page le ferait
+const AX = (D.network && D.network.axes) || null;
+const zonesAxe = AX ? [...new Set(zonesOD.filter((z) => AX.files[z]).concat(AX.ids.slice(0, 2)))] : [];
+if (AX) for (const f of [AX.index].concat(zonesAxe.map((z) => AX.files[z]))) { const c = path.join(path.dirname(path.resolve(process.argv[3])), "axes", f); vm.runInContext(fs.readFileSync(c, "utf8"), w, {filename: c}); }
 const zone = D.population && D.population.zones.find((z) => z[2] === D.meta.provinces[0]);
 const etats = [{}, {province: D.meta.provinces[0]}, {province: D.meta.provinces[0], zone: zone ? zone[0] : ""}, {w0: 2, w1: 5}, {popMeasure: "density", epiMeasure: "alerts", matrix: "0", mobZone: "0"},
                {resVue: "vitesse"}, {resVue: "eloignes", province: D.meta.provinces[D.meta.provinces.length - 1]}, {resVue: "flux", province: D.meta.provinces[D.meta.provinces.length - 1]},
@@ -53,6 +57,12 @@ for (const z of zonesOD) {
              {resMode: "od", odAff: "distance"}, {resMode: "od", odAff: "distance", odPA: provinceDe(z), odPB: provinceDe(z)}, {resMode: "od", odAff: "distance", odA: z}, {resMode: "od", odAff: "distance", odA: z, odSens: "depart"},
              {resMode: "od", odAff: "distance", odB: z, odSens: "arrivee"}, {resMode: "od", odAff: "distance", odA: z, odB: p[0][0]}, {resMode: "od", odAff: "distance", odA: z, odPB: provinceDe(p[0][0])},
              {resMode: "od", odAff: "distance", odA: sansFichier || z, odB: sansPaire(z) || p[0][0]}, {resMode: "od", odAff: "distance", zone: z}, {resMode: "od", odAff: "inconnu", odA: z});
+}
+if (AX) {                                        // affichage « Distance » avec les axes : paire reliée (tracé lu ou non), paire sans axe, zone dont la localité retenue n'est pas la plus peuplée
+  const a0 = zonesAxe[0], relie = AX.ids.find((x) => x !== a0 && page.axePaire(D, a0, x).relie), coupe = AX.ids.find((x) => x !== a0 && !page.axePaire(D, a0, x).relie);
+  const autre = AX.ids.find((x) => !page.axeLieu(D, x).plusPeuplee), nonLue = AX.ids.find((x) => zonesAxe.indexOf(x) < 0);
+  for (const e of [{odA: a0}, {odB: a0}, relie ? {odA: a0, odB: relie} : null, relie ? {odA: relie, odB: a0} : null, coupe ? {odA: a0, odB: coupe} : null, autre ? {odA: a0, odB: autre} : null, autre ? {odA: autre} : null,
+                   nonLue && relie ? {odA: nonLue, odB: a0} : null, {odPA: D.meta.provinces[0]}, {}]) if (e) etats.push(Object.assign({resMode: "od", odAff: "distance"}, e));
 }
 for (const z of zonesCarte) {
   const aire = w.EMIP_RESEAU[z].aires[0][0];
@@ -145,6 +155,53 @@ if (D.network && D.network.distances) {
                     inconnue: page.distPaire(D, a, "zone-inconnue"), ligne: zonesOD.length ? ligne({resMode: "od", odA: a, odB: b}) : null, autre,
                     paireSansFlux: autre ? page.distPaire(D, a, autre) : null, ligneSansFlux: autre ? ligne({resMode: "od", odA: a, odB: autre}) : null,
                     sansFichier: sansFichier ? {zone: sansFichier, paire: page.distPaire(D, a, sansFichier), ligne: ligne({resMode: "od", odA: a, odB: sansFichier})} : null};
+}
+// axe le plus court entre deux zones (demande du 21/12) : valeurs lues par la page, tracé reconstitué, ligne d'indicateurs, fiche, carte ; paire sans axe : tout reste manquant
+bilan.axes = null;
+if (AX) {
+  const nomZ = (id) => { const l = D.population ? D.population.zones.find((x) => x[0] === id) : null; return l ? l[1] : id; };
+  const hav = (x1, y1, x2, y2) => { const r = Math.PI / 180, h = Math.sin((y2 - y1) * r / 2) ** 2 + Math.cos(y1 * r) * Math.cos(y2 * r) * Math.sin((x2 - x1) * r / 2) ** 2; return 2 * 6371.0088 * Math.asin(Math.sqrt(h)); };
+  const longueur = (xy) => { let km = 0; for (let k = 2; k < xy.length; k += 2) km += hav(xy[k - 2], xy[k - 1], xy[k], xy[k + 1]); return km; };
+  const a = zonesAxe[0], b = AX.ids.find((x) => x !== a && page.axePaire(D, a, x).relie) || null, coupe = AX.ids.find((x) => x !== a && !page.axePaire(D, a, x).relie) || null;
+  const vue = (plus) => page.rendre(D, Object.assign(page.etatInitial(), {tab: "reseau", resMode: "od", odAff: "distance"}, plus || {})).page;
+  const texte = (h) => h.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+  const lire = (h) => { const table = (h.match(/<h2>(Zones? d(?:'arrivée|e départ)|Axe le plus court entre zones de santé)<\/h2>[\s\S]*?<table[\s\S]*?<\/table>/) || [""])[0];
+    return {titre: (h.match(/<h2>(Axe le plus court par la route —[^<]*)<\/h2>/) || [null, null])[1], tableau: (table.match(/<h2>([^<]*)<\/h2>/) || [null, null])[1],
+            entetes: [...table.matchAll(/<th class="n?">([^<]*)</g)].map((m) => m[1]), lignes: table ? table.split("<tr>").length - 2 : 0,
+            premiere: [...(table.split("<tbody><tr>")[1] || "").split("</tr>")[0].matchAll(/<td class="n?">([^<]*)</g)].map((m) => m[1]),
+            fiche: (h.match(/<ul class="vm-axe">([\s\S]*?)<\/ul>/) || [null, null])[1] == null ? null : [...h.match(/<ul class="vm-axe">([\s\S]*?)<\/ul>/)[1].matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => texte(m[1])),
+            carte: (h.match(/aria-label="Carte : ([^"]*)"/) || [null, null])[1], trace: (h.match(/<path d="M[^"]*" fill="none" stroke="#b8301f" stroke-width="3.2"/g) || []).length,
+            legende: /axe le plus court par la route<\/span>/.test(h), localites: [...h.matchAll(/<title>(Localité (?:de départ|d'arrivée|la plus peuplée)[^<]*)<\/title>/g)].map((m) => m[1]),
+            attente: /id="axe-attente"/.test(h), notes: [...h.matchAll(/<p class="vm-note"[^>]*>([^<]*)</g)].map((m) => m[1]), sansAxe: h.indexOf("aucun axe par la route</span>") >= 0,
+            ancien: /Villages reliés \(%\)|Distance par la route —/.test(h)}; };
+  const trace = b ? page.axeTrace(D, a, b) : null, P = b ? page.axePaire(D, a, b) : null;
+  // tous les axes des zones de départ lues : chaque paire reliée a un tracé, qui part de la localité de départ, arrive à celle d'arrivée et dont la longueur suit la distance parcourue
+  let traces = 0, manquants = 0, ecartMax = 0, boutsMax = 0, plusLongue = 0, nomsFaux = 0;
+  for (const z of zonesAxe) for (const x of AX.ids) {
+    if (x === z) continue;
+    const p = page.axePaire(D, z, x);
+    if (!p.relie) { if (page.axeTrace(D, z, x)) manquants += 1; continue; }
+    const t = page.axeTrace(D, z, x);
+    if (!t || t.xy.length < 4) { manquants += 1; continue; }
+    traces += 1;
+    const km = longueur(t.xy), n = t.xy.length;
+    ecartMax = Math.max(ecartMax, Math.abs(km - p.km) / Math.max(p.km, 1)); plusLongue = Math.max(plusLongue, km - p.km);
+    boutsMax = Math.max(boutsMax, hav(t.xy[0], t.xy[1], p.de.lon, p.de.lat), hav(t.xy[n - 2], t.xy[n - 1], p.vers.lon, p.vers.lat));
+    if (t.rivieres.length > p.rivieres || new Set(t.rivieres).size !== t.rivieres.length || t.rivieres.some((r) => !r)) nomsFaux += 1;
+  }
+  const nonLue = AX.ids.find((x) => zonesAxe.indexOf(x) < 0 && x !== a && page.axePaire(D, x, a).relie) || null;
+  bilan.axes = {zones: AX.ids.length, paires: AX.km.length, reliees: AX.km.filter((x) => x != null).length, a, b, coupe, noms: [nomZ(a), b ? nomZ(b) : null, coupe ? nomZ(coupe) : null],
+                paire: P, retour: b ? page.axePaire(D, b, a) : null, soi: page.axePaire(D, a, a), inconnue: page.axePaire(D, a, "zone-inconnue"), lieu: page.axeLieu(D, a), lieuInconnu: page.axeLieu(D, "zone-inconnue"),
+                trace: trace ? {points: trace.xy.length / 2, km: longueur(trace.xy), debut: trace.xy.slice(0, 2), fin: trace.xy.slice(-2), rivieres: trace.rivieres} : null,
+                retourTrace: b && page.axeTrace(D, b, a) ? page.axeTrace(D, b, a).xy.length / 2 : null,
+                phrase: P ? page.axeRivieres(P, trace ? trace.rivieres : null) : null, phraseSansNoms: P ? page.axeRivieres(P, null) : null,
+                ligne: b ? ligne({resMode: "od", odAff: "distance", odA: a, odB: b}) : null, ligneFlux: b ? ligne({resMode: "od", odA: a, odB: b}) : null, ligneDepart: ligne({resMode: "od", odAff: "distance", odA: a}),
+                ligneCoupe: coupe ? ligne({resMode: "od", odAff: "distance", odA: a, odB: coupe}) : null, paireCoupe: coupe ? page.axePaire(D, a, coupe) : null, traceCoupe: coupe ? page.axeTrace(D, a, coupe) : null,
+                vue: {sans: lire(vue()), depart: lire(vue({odA: a})), arrivee: lire(vue({odB: a})), paire: b ? lire(vue({odA: a, odB: b})) : null, coupe: coupe ? lire(vue({odA: a, odB: coupe})) : null,
+                      nonLue: nonLue ? lire(vue({odA: nonLue, odB: a})) : null, flux: b ? lire(page.rendre(D, Object.assign(page.etatInitial(), {tab: "reseau", resMode: "od", odA: a, odB: b})).page) : null},
+                tous: {departs: zonesAxe.length, traces, manquants, ecartMax, boutsMax, plusLongue, nomsFaux},
+                methode: (() => { const m = page.metListe(D).find((x) => x.id === "axes"); return m ? {bouton: m.bouton, commandes: m.commandes, reglages: (m.blocs.find((q) => q[1] === "reglages") || [0, 0, []])[2].map((r) => [r[0], r[1], r[2]])} : null; })(),
+                changees: AX.anchors.changed.length, coupees: AX.anchors.cut_off.length};
 }
 bilan.od = null;
 bilan.odProvince = null;

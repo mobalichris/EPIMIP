@@ -206,3 +206,5 @@ svg text{font-family:var(--sans)}
 @media (max-width:1100px){.vm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.vm-grid2,.vm-grid32,.vm-met{grid-template-columns:minmax(0,1fr)}.vm-met-menu{position:static;flex-direction:row;flex-wrap:wrap}.vm-met-menu button{border-bottom:0;border-right:1px solid var(--line)}}
 @media (max-width:640px){.vm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.vm-head{flex-direction:column;align-items:flex-start}}
 @media print{.vm-nav,.vm-filtres,.vm-btn,.vm-zoom-b,.vm-met-menu{display:none}.vm-met{grid-template-columns:minmax(0,1fr)}}
+.vm-axe{margin:10px 0 0;padding:10px 14px 10px 30px;border:1px solid var(--line);border-left:4px solid #b8301f;border-radius:6px;background:#fff;font-size:13.5px;line-height:1.5}
+.vm-axe li{margin:2px 0}

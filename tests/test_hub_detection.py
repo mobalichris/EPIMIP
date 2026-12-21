@@ -232,4 +232,4 @@ def test_des_flux_au_tableau_de_bord(tmp_path):
     assert 'value="c:pagerank" selected>Fréquentation</option>' in p["mobilite"] and "Centralité —" not in p["mobilite"]
     for mot in ("PageRank", "intermédiarité", "vecteur propre", "score de hub", "score d'autorité", "(proximité)", "degré pondéré", "Zone carrefour —", "Flux publiés —"):
         assert mot not in p["mobilite"] and mot not in p["hubs"] and mot not in p["zone"], mot
-    assert "Fréquentation : part du temps" in b["methodes"]["textes"][6] and "Calcul : PageRank." in b["methodes"]["textes"][6]
+    assert "Fréquentation : part du temps" in b["methodes"]["textes"][7] and "Calcul : PageRank." in b["methodes"]["textes"][7]
