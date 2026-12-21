@@ -22,6 +22,50 @@ function nf(v, d) {
 }
 function moisFr(v) { var m = /^(\d{4})-(\d{2})$/.exec(v || ""); return m ? ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][+m[2] - 1] + " " + m[1] : v; }
 function jour(iso) { var p = String(iso).slice(0, 10).split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function isoJour(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function finSemaine(iso) { var d = jour(iso); d.setDate(d.getDate() + 6); return isoJour(d); }      // dimanche de la semaine qui commence le lundi `iso`
+function estJour(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(String(iso == null ? "" : iso)) && isoJour(jour(iso)) === iso; }
+/* Calendriers (demande du 21/12/2026) : l'utilisateur choisit des jours ; les chiffres, eux, sont comptés par semaine (lundi-dimanche).
+   Un jour choisi désigne donc la semaine qui le contient : la période affichée va du lundi de la première semaine au dimanche de la dernière. */
+function semaineDuJour(weeks, iso) {            // rang de la semaine qui contient le jour ; avant la première : 0 ; après la dernière : la dernière ; jour illisible : null
+  if (!estJour(iso) || !weeks || !weeks.length) return null;
+  var r = 0;
+  for (var i = 0; i < weeks.length; i++) if (weeks[i] <= iso) r = i;
+  return r;
+}
+function bornesCalendrier(D, pc) {             // semaines et jours extrêmes proposés par les calendriers : période des alertes (pc faux) ou de l'activité des points de contrôle (pc vrai)
+  var weeks = pc ? ((D.checkpoints || {}).weeks || []) : ((D.epi || {}).weeks || []);
+  if (!weeks.length) return {weeks: weeks, min: null, max: null};
+  var min = weeks[0], dernier = weeks[weeks.length - 1], max = finSemaine(dernier);
+  if (pc) {
+    var reel = ((((D.checkpoints || {}).activity || {}).quality || {}).period) || {};      // premier et dernier jours réellement rapportés, s'ils tombent dans les semaines extrêmes
+    if (estJour(reel.start) && reel.start >= min && reel.start <= finSemaine(min)) min = reel.start;
+    if (estJour(reel.end) && reel.end >= dernier && reel.end <= max) max = reel.end;
+  } else if (estJour(D.meta.data_date) && D.meta.data_date >= dernier && D.meta.data_date <= max) max = D.meta.data_date;      // la dernière semaine s'arrête à la date du fichier
+  return {weeks: weeks, min: min, max: max};
+}
+function choisirJour(D, st, cle, valeur) {     // jour choisi dans un calendrier (cle : j0, j1, pcJ0, pcJ1) : il désigne la semaine qui le contient ; calendrier vidé : la borne revient au début ou à la fin
+  var pc = cle.indexOf("pc") === 0, debut = cle === "j0" || cle === "pcJ0", b = bornesCalendrier(D, pc);
+  if (estJour(valeur) && b.min) valeur = valeur < b.min ? b.min : valeur > b.max ? b.max : valeur; else valeur = "";      // hors de la période : ramené au premier ou au dernier jour
+  st[(pc ? "pcW" : "w") + (debut ? "0" : "1")] = valeur ? semaineDuJour(b.weeks, valeur) : null;
+  st[cle] = valeur;
+  var c0 = pc ? "pcJ0" : "j0", c1 = pc ? "pcJ1" : "j1", r0 = pc ? "pcW0" : "w0", r1 = pc ? "pcW1" : "w1";
+  if (st[r0] != null && st[r1] != null && st[r0] > st[r1]) { var t = st[r0]; st[r0] = st[r1]; st[r1] = t; t = st[c0]; st[c0] = st[c1]; st[c1] = t; }      // « du » après « au » : les deux sont échangés
+  if (st[c0] && st[c1] && st[c0] > st[c1]) { var u = st[c0]; st[c0] = st[c1]; st[c1] = u; }
+  return st[cle];
+}
+function calendriers(D, st, pc) {              // deux calendriers « Du » et « Au » et, à côté, la période réellement comptée
+  var b = bornesCalendrier(D, pc), cles = pc ? ["pcJ0", "pcJ1"] : ["j0", "j1"], sem = pc ? pcSemaines(D.checkpoints, st) : semaines(D, st);
+  if (!b.weeks.length) return "";
+  var dans = function (iso, rang) { return estJour(iso) && semaineDuJour(b.weeks, iso) === rang ? iso : null; };      // un jour gardé seulement s'il désigne encore la semaine en vigueur
+  var du = dans(st[cles[0]], sem.w0) || (sem.w0 === 0 ? b.min : b.weeks[sem.w0]);
+  var au = dans(st[cles[1]], sem.w1) || (sem.w1 === b.weeks.length - 1 ? b.max : finSemaine(b.weeks[sem.w1]));
+  var debut = sem.w0 === 0 ? b.min : b.weeks[sem.w0], fin = sem.w1 === b.weeks.length - 1 ? b.max : finSemaine(b.weeks[sem.w1]);
+  var champ = function (cle, libelle, valeur) {
+    return "<label>" + libelle + '<input type="date" data-etat="' + cle + '" value="' + esc(valeur) + '" min="' + esc(b.min) + '" max="' + esc(b.max) + '"></label>'; };
+  return champ(cles[0], "Du", du) + champ(cles[1], "Au", au)
+    + '<span class="vm-filtre-note">Les chiffres sont comptés par semaine entière (lundi-dimanche) : période affichée du ' + esc(dateFr(debut)) + " au " + esc(dateFr(fin)) + ".</span>";
+}
 function dateFr(iso) { if (!iso) return ""; var d = jour(iso); return d.getDate() + " " + MOIS[d.getMonth()] + " " + d.getFullYear(); }
 function somme(a, f) { var s = 0; for (var i = 0; i < a.length; i++) s += f(a[i]) || 0; return s; }
 function decroissant(f) { return function (a, b) { var x = f(a), y = f(b); return (x == null) - (y == null) || y - x; }; }   // valeurs manquantes en dernier
@@ -487,12 +531,10 @@ function filtres(D, st) {
     h += selecteur("zone", "Zone de santé", st.zone, [["", "Toutes les zones"]].concat(zs));
   }
   if (D.epi && D.epi.weeks.length && (st.tab === "apercu" || st.tab === "epidemio")) {
-    var sem = semaines(D, st), opts = D.epi.weeks.map(function (w, i) { return [i, dateFr(w)]; });
-    h += selecteur("w0", "De la semaine du", sem.w0, opts) + selecteur("w1", "À la semaine du", sem.w1, opts);
+    h += calendriers(D, st, false);
   }
   if (st.tab === "controle" && D.checkpoints && D.checkpoints.weeks.length) {
-    var semP = pcSemaines(D.checkpoints, st), optsP = D.checkpoints.weeks.map(function (w, i) { return [i, dateFr(w)]; });
-    h += selecteur("pcW0", "De la semaine du", semP.w0, optsP) + selecteur("pcW1", "À la semaine du", semP.w1, optsP);
+    h += calendriers(D, st, true);
   }
   return h + (st.tab === "donnees" ? "" : choixFond(st));
 }
@@ -3210,7 +3252,7 @@ function methodes(D, st) {
 }
 var SECTIONS = {controle: controle, apercu: apercu, population: population, reseau: reseau, mobilite: mobilite, hubs: hubs, risque: risque, surveillance: surveillance, suivi: suivi, donnees: donnees, methodes: methodes};
 function nomOnglet(cle) { var t = TABS.filter(function (x) { return x[0] === cle; })[0]; return t ? t[1] : cle; }      // nom affiché d'un onglet
-function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", matrix: null, mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", hubVue: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: "", metVue: ""}; }
+function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", matrix: null, mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", hubVue: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: "", metVue: "", j0: "", j1: "", pcJ0: "", pcJ1: ""}; }
 /* Bas de page (demande du 21/12/2026, 10 h 08) : bloc institutionnel affiché sous chaque onglet, sur le modèle du bas de page d'E-Mapping DRC.
    Tous ses textes viennent de config/settings.yaml (`interface.footer`), par `meta.footer` ; sans ce bloc, aucun bas de page.
    L'ancien pied de page (date de préparation, lieu de l'outil, sources) a été retiré le même jour à 7 h 41 et n'est pas revenu. */
@@ -3259,7 +3301,20 @@ function demarrer() {
   function afficher(garderFocus) {
     var r = rendre(D, st);
     doc.getElementById("entete").innerHTML = r.entete; doc.getElementById("onglets").innerHTML = r.onglets;
-    doc.getElementById("filtres").innerHTML = r.filtres; page.innerHTML = r.page; var bas = doc.getElementById("pied"); if (bas) bas.innerHTML = r.pied;
+    var barre = doc.getElementById("filtres"), actif = doc.activeElement, cal = actif && actif.matches && actif.matches('#filtres input[type="date"][data-etat]') ? actif : null, gardee = false;
+    if (cal) {                                 // un calendrier est en cours d'usage : la barre n'est pas remplacée, pour que la saisie du jour, du mois et de l'année au clavier ne soit pas interrompue
+      var neuf = doc.createElement("div"); neuf.innerHTML = r.filtres;
+      var memes = function (x) { return Array.prototype.map.call(x.querySelectorAll("[data-etat]"), function (e) { return e.getAttribute("data-etat"); }).join(","); };
+      var jumeau = neuf.querySelector('input[type="date"][data-etat="' + cal.getAttribute("data-etat") + '"]');
+      if (jumeau && jumeau.value === cal.value && memes(neuf) === memes(barre)) {      // même barre, et le jour saisi est bien celui retenu : seuls l'autre calendrier et le rappel de la période changent
+        Array.prototype.forEach.call(neuf.querySelectorAll('input[type="date"][data-etat]'), function (n) {
+          var e = barre.querySelector('input[type="date"][data-etat="' + n.getAttribute("data-etat") + '"]'); if (e && e !== cal) e.value = n.value; });
+        var note = barre.querySelector(".vm-filtre-note"), noteN = neuf.querySelector(".vm-filtre-note"); if (note && noteN) note.innerHTML = noteN.innerHTML;
+        gardee = true;
+      }
+    }
+    if (!gardee) barre.innerHTML = r.filtres;
+    page.innerHTML = r.page; var bas = doc.getElementById("pied"); if (bas) bas.innerHTML = r.pied;
     doc.title = "EMIP · " + TABS.filter(function (t) { return t[0] === st.tab; })[0][1];
     if (garderFocus) { var e = doc.querySelector('[data-etat="' + garderFocus + '"]'); if (e && e.tagName === "SELECT") e.focus(); }
     if (st.tab === "reseau" || st.tab === "epidemio" || st.tab === "population") chargerZone();
@@ -3535,6 +3590,7 @@ function demarrer() {
   root.addEventListener("resize", function () { clearTimeout(attente); attente = setTimeout(function () { tracerCanevas(); poserFonds(); }, 150); });
   function regler(cle, valeur) {
     if (cle === "w0" || cle === "w1" || cle === "pcW0" || cle === "pcW1") valeur = parseInt(valeur, 10);
+    if (cle === "j0" || cle === "j1" || cle === "pcJ0" || cle === "pcJ1") valeur = choisirJour(D, st, cle, valeur);
     if (cle === "resOuverts") valeur = basculer(st.resOuverts, valeur);
     if (cle === "pcDetail") { valeur = st.pcDetail === "1" || st.pcBloc || st.pcVue ? "" : "1"; if (!valeur) { st.pcBloc = ""; st.pcVue = ""; } }      // bouton des tableaux détaillés : ouvre, ou referme et oublie le bloc affiché
     st[cle] = valeur;
@@ -3563,8 +3619,26 @@ function demarrer() {
     } else if (t.hasAttribute("data-clic")) choisirSurCarte(t.getAttribute("data-etat"), t.getAttribute("data-valeur"));      // point d'une carte : un second clic le désélectionne
     else regler(t.dataset.etat, t.dataset.valeur);
   });
+  /* Calendriers : un jour cliqué dans le calendrier est appliqué aussitôt. Un jour tapé au clavier passe par des dates incomplètes (le jour, puis le mois, puis
+     l'année) : il n'est appliqué qu'à la touche Entrée ou à la sortie du champ. Si le champ est quitté par un clic, le clic est servi d'abord. */
+  var calSaisi = null, calAttente = null, sourisBas = false;
+  function appliquerCal() { if (!calAttente) return; var c = calAttente; calAttente = null; regler(c[0], c[1]); }
+  doc.addEventListener("mousedown", function () { sourisBas = true; }, true);
+  doc.addEventListener("mouseup", function () { sourisBas = false; if (calAttente) setTimeout(appliquerCal, 0); }, true);
+  doc.addEventListener("keydown", function (ev) {
+    var c = ev.target;
+    if (!(c.matches && c.matches('input[type="date"][data-etat]'))) return;
+    if (ev.key === "Enter") { calSaisi = null; regler(c.dataset.etat, c.value); }
+    else if (ev.key !== "Tab" && ev.key !== "Shift" && ev.key !== "Escape") calSaisi = c;
+  });
+  doc.addEventListener("focusout", function (ev) {
+    if (!calSaisi || ev.target !== calSaisi) return;
+    calAttente = [calSaisi.dataset.etat, calSaisi.value]; calSaisi = null;
+    if (!sourisBas) appliquerCal();
+  });
   doc.addEventListener("change", function (ev) {
     if (ev.target.matches("select[data-etat]")) { if (ev.target.dataset.etat === "pcPoint") st.pcDepuis = "liste"; regler(ev.target.dataset.etat, ev.target.value); }
+    else if (ev.target.matches('input[type="date"][data-etat]')) { if (ev.target !== calSaisi) regler(ev.target.dataset.etat, ev.target.value); }      // jour choisi dans le calendrier : appliqué tout de suite ; saisi au clavier : voir plus bas
     else if (ev.target.matches("input[data-couche]")) {       // couche cochée ou décochée : seule la carte est retracée, sa vue ne bouge pas
       var cochees = Array.prototype.filter.call(doc.querySelectorAll("input[data-couche]"), function (e) { return e.checked; }).map(function (e) { return e.getAttribute("data-couche"); });
       st.risCouches = cochees.length ? cochees.join(",") : "aucune";
@@ -3574,7 +3648,7 @@ function demarrer() {
   afficher();
 }
 
-var api = {nomOnglet: nomOnglet, methodes: methodes, metListe: metListe, metStatuts: MET_STATUTS, tableModules: tableModules, lieuPage: lieuPage, pied: pied, epidemio: epidemio, ajouts: ajouts, ajoutEnPlace: ajoutEnPlace, ajoutSuivi: ajoutSuivi, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
+var api = {choisirJour: choisirJour, semaineDuJour: semaineDuJour, bornesCalendrier: bornesCalendrier, calendriers: calendriers, finSemaine: finSemaine, estJour: estJour, nomOnglet: nomOnglet, methodes: methodes, metListe: metListe, metStatuts: MET_STATUTS, tableModules: tableModules, lieuPage: lieuPage, pied: pied, epidemio: epidemio, ajouts: ajouts, ajoutEnPlace: ajoutEnPlace, ajoutSuivi: ajoutSuivi, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
 root.EMIP_PAGE = api;
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 if (root.document) { if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", demarrer); else demarrer(); }

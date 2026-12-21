@@ -379,6 +379,26 @@ def test_page_rendue_sans_defaut(tmp_path):
     assert "Alertes notifiées par semaine" in apercu and "Cas confirmés par semaine" in apercu and "Carte de synthèse" in apercu and "Seules des valeurs calculées" not in apercu and b["noteApercu"] is False
     assert all("État des modules concernés" in b["textes"][onglet] for onglet in ("reseau", "hubs", "risque"))
     assert "Contrôle non lancé" in b["textes"]["population"] and "non disponible" in b["textes"]["population"]        # zone sans population : grisée, pas à zéro
+    # calendriers (demande du 21/12) : plus de liste de semaines ; deux champs de date par période ; un jour choisi désigne la semaine (lundi-dimanche) qui le contient
+    import datetime as dt
+    cal = b["calendriers"]; w = cal["semaines"]; n = len(w)
+    dim = lambda iso: (dt.date.fromisoformat(iso) + dt.timedelta(days=6)).isoformat()
+    mois = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+    court = lambda iso: (lambda d: f"{d.day} {mois[d.month - 1]} {d.year}")(dt.date.fromisoformat(iso))      # écriture des dates dans la page
+    assert n > 4 and cal["listes"] is False and cal["autres"] == [] and cal["dimanche"] == dim(w[0])
+    mini, maxi = cal["bornes"]["min"], cal["bornes"]["max"]
+    assert mini == w[0] and w[-1] <= maxi <= dim(w[-1]) and maxi == min(dim(w[-1]), "2026-12-16" if "2026-12-16" >= w[-1] else dim(w[-1]))      # la dernière semaine s'arrête à la date du fichier
+    assert cal["defaut"] == [["Du", "j0", mini, mini, maxi], ["Au", "j1", maxi, mini, maxi]] and "semaine entière" in cal["noteDefaut"]
+    assert cal["milieu"] == [["Du", "j0", w[1], mini, maxi], ["Au", "j1", dim(w[2]), mini, maxi]] and cal["noteMilieu"].endswith("du " + court(w[1]) + " au " + court(dim(w[2])) + ".")
+    assert cal["jourGarde"] == [["Du", "j0", dim(w[1]), mini, maxi], ["Au", "j1", w[2], mini, maxi]]              # le jour choisi reste affiché tant qu'il désigne la semaine en vigueur
+    assert cal["jourPerime"] == cal["milieu"]                                                                      # sinon le calendrier montre les bornes de la semaine
+    assert cal["rangs"] == [0, 0, n - 1, 0, n - 1, None, None, None, None, None]
+    ch = cal["choisir"]
+    assert ch["milieu"] == {"vus": [dim(w[1]), w[3]], "rangs": [1, 3], "jours": [dim(w[1]), w[3]]}
+    assert ch["echange"]["rangs"] == [1, 3] and ch["echange"]["jours"] == [w[1], w[3]]                               # « du » après « au » : échangés
+    assert ch["horsPeriode"] == {"vus": [mini, maxi], "rangs": [0, n - 1], "jours": [mini, maxi]}                    # hors de la période : ramené au premier ou au dernier jour
+    assert ch["vide"]["rangs"] == [None, None] and ch["vide"]["jours"] == ["", ""]                                   # calendrier vidé ou illisible : toute la période
+    assert ch["memeSemaine"]["rangs"] == [2, 2] and ch["memeSemaine"]["jours"] == [w[2], dim(w[2])]
     # onglet Épidémiologie retiré (demande du 21/12) : ni onglet, ni mention dans les autres onglets ; l'ancienne adresse conduit à la Vue d'ensemble ; la vue gardée se rend sans défaut
     ep = b["epidemio"]
     assert ep["onglet"] is False and ep["adresseVersApercu"] is True and ep["ouvert"] == "Vue d'ensemble" and ep["cite"] == 0 and ep["defaut"] is False

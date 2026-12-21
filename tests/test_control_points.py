@@ -317,6 +317,13 @@ def test_onglet_points_de_controle(tmp_path):
     sortie = subprocess.run(["node", str(racine / "tests" / "render_page.cjs"), str(racine / "app"), str(E.write(tmp_path, d))], capture_output=True, text=True, timeout=120)
     assert sortie.returncode == 0, sortie.stderr[-2000:]
     b = json.loads(sortie.stdout)
+    # calendriers de l'onglet Points de contrôle (demande du 21/12) : deux champs de date, bornés par les jours réellement rapportés quand ils tombent dans les semaines extrêmes
+    cal = b["calendriers"]; wp = cal["semainesPc"]; bp = cal["bornesPc"]
+    assert [c[:2] for c in cal["controle"]] == [["Du", "pcJ0"], ["Au", "pcJ1"]] and cal["listes"] is False
+    assert cal["controle"][0][2:] == [bp["min"], bp["min"], bp["max"]] and cal["controle"][1][2:] == [bp["max"], bp["min"], bp["max"]]
+    assert wp and wp[0] <= bp["min"] and bp["max"] >= wp[-1]
+    if cal["choisirPc"]:
+        assert cal["choisirPc"]["rangs"] == [1, 2]
     assert b["defauts"] == []
     k = b["controle"]
     assert k["activite"]["passed"] == 240 and k["activite"]["screened"] == 182 and k["activite"]["alerts_alive"] == 1 and k["points"] == 4 and k["registre"] == 6          # « Iga-Barrière » et « Iga Barrière » : un seul point

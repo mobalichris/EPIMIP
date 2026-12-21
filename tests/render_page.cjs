@@ -368,6 +368,25 @@ bilan.methodes = (() => {
           ouvrir: pages.map((r) => [...r.page.matchAll(/class="vm-btn" data-tab="([a-z]+)">/g)].map((m) => m[1])), onglets: page.TABS.map((t) => t[0]),
           commandes: liste.map((m) => m.commandes), textes: pages.map((r) => r.page), export: pages.every((r) => r.page.indexOf("data-export") < 0)};
 })();
+// calendriers (demande du 21/12) : deux champs de date « Du » et « Au » à la place des listes de semaines ; un jour désigne la semaine qui le contient
+bilan.calendriers = (() => {
+  const w = (D.epi || {}).weeks || [], f = (plus) => page.rendre(D, Object.assign(page.etatInitial(), plus || {})).filtres;
+  const champs = (h) => [...h.matchAll(/<label>(Du|Au)<input type="date" data-etat="([a-zA-Z0-9]+)" value="([^"]*)" min="([^"]*)" max="([^"]*)"><\/label>/g)].map((m) => m.slice(1));
+  const note = (h) => (/<span class="vm-filtre-note">([^<]*)</.exec(h) || [])[1] || null;
+  const defaut = f(), assez = w.length > 4;
+  const choix = (suite, pc) => { const st = page.etatInitial(); const vus = suite.map((c) => page.choisirJour(D, st, c[0], c[1])); return {vus, rangs: pc ? [st.pcW0, st.pcW1] : [st.w0, st.w1], jours: pc ? [st.pcJ0, st.pcJ1] : [st.j0, st.j1]}; };
+  const Cw = (D.checkpoints || {}).weeks || [];
+  return {semaines: w, bornes: page.bornesCalendrier(D, false), listes: /data-etat="(w0|w1|pcW0|pcW1)"|De la semaine du|À la semaine du/.test(defaut + page.rendre(D, Object.assign(page.etatInitial(), {tab: "controle"})).filtres),
+          defaut: champs(defaut), noteDefaut: note(defaut), milieu: assez ? champs(f({w0: 1, w1: 2})) : null, noteMilieu: assez ? note(f({w0: 1, w1: 2})) : null,
+          jourGarde: assez ? champs(f({w0: 1, w1: 2, j0: page.finSemaine(w[1]), j1: w[2]})) : null, jourPerime: assez ? champs(f({w0: 1, w1: 2, j0: w[0], j1: w[3]})) : null,
+          rangs: w.length ? [w[0], page.finSemaine(w[0]), w[w.length - 1], "1999-01-01", "2999-01-01", "", "2026-02-30", "pas une date", null].map((j) => page.semaineDuJour(w, j)).concat([page.semaineDuJour([], "2026-05-01")]) : null,
+          dimanche: w.length ? page.finSemaine(w[0]) : null,
+          choisir: assez ? {milieu: choix([["j0", page.finSemaine(w[1])], ["j1", w[3]]]), echange: choix([["j1", w[1]], ["j0", w[3]]]), horsPeriode: choix([["j0", "1999-01-01"], ["j1", "2999-01-01"]]),
+                             vide: choix([["j0", w[2]], ["j1", w[3]], ["j0", ""], ["j1", "n'importe quoi"]]), memeSemaine: choix([["j0", page.finSemaine(w[2])], ["j1", w[2]]])} : null,
+          controle: champs(page.rendre(D, Object.assign(page.etatInitial(), {tab: "controle"})).filtres), bornesPc: page.bornesCalendrier(D, true), semainesPc: Cw,
+          choisirPc: Cw.length > 2 ? choix([["pcJ0", page.finSemaine(Cw[1])], ["pcJ1", Cw[2]]], true) : null,
+          autres: page.TABS.filter((o) => o[0] !== "apercu" && o[0] !== "controle").filter((o) => /type="date"/.test(page.rendre(D, Object.assign(page.etatInitial(), {tab: o[0]})).filtres)).map((o) => o[0])};
+})();
 // bas de page institutionnel (demande du 21/12) : le même sous chaque onglet, tout entier tiré de meta.footer ; sans ce bloc, rien
 bilan.bas = (() => {
   const essai = {name: "Outil d'essai", system: "Système d'essai", motto: "Un. Deux.", developers: "Fictif Alpha, Fictif Bêta et al.", team: "équipe <d'essai> & Cie", unit: "Unité d'essai",

@@ -91,6 +91,13 @@ teintes des cartes par zone sont plus franches (`BLEUS`, `ROUGES`, `GRIS` dans `
 Vue d'ensemble : la carte de synthèse ne trace plus les 40 flux de mobilité en gris (même demande) ; elle montre les cas confirmés et les points de contrôle.
 En-tête : le nom de l'outil (dernière ligne du titre) est en bleu, celui du bas de page (`.vm-title-nom`).
 
+Calendriers (demande du 21/12/2026) : les deux listes « De la semaine du » / « À la semaine du » (Vue d'ensemble et Points de contrôle) sont remplacées par deux
+champs de date « Du » et « Au », avec le calendrier du navigateur, où l'on choisit un jour. **Les chiffres restent comptés par semaine (lundi-dimanche)** : un jour
+choisi désigne la semaine qui le contient, et la ligne sous les filtres écrit la période réellement affichée. Un jour hors de la période est ramené au premier ou
+au dernier jour ; « du » après « au » : les deux sont échangés ; un calendrier vidé rend toute la période. Un jour cliqué est appliqué aussitôt ; un jour tapé au
+clavier l'est à la touche Entrée ou à la sortie du champ. Compter au jour près demanderait des comptes par jour dans les imports (non fait).
+Fonctions : `calendriers`, `choisirJour`, `semaineDuJour`, `bornesCalendrier` dans `app/emip.js`.
+
 Ce qui part (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `Ouvrir EMIP.command`,
 `Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`, le sceau de
 l'en-tête `app/assets/embleme.png`), `config/`,
