@@ -115,6 +115,12 @@ la matrice ne sont pas cliquables. Option `clicZone` de `carteZones` dans `app/e
 La liste « Zone à examiner » a été retirée de l'onglet le même jour, à la demande de l'utilisateur : la zone se choisit par un clic sur la carte, ou par le filtre
 « Zone de santé » du haut de la page ; un second clic sur la zone affichée revient toujours à l'ensemble des flux (`mobZoneAffichee`).
 
+Un seul nom par mesure (demande du 21/12/2026) : les mesures des zones carrefours portent leur seul nom courant — fréquentation, zone de passage, volume des
+déplacements, nombre de liaisons, facilité d'accès, lien avec les zones importantes, grande zone de départ, grande zone d'arrivée — sans nom technique entre
+parenthèses, dans les onglets Mobilité (liste « Dégradé de la carte », qui n'a plus de préfixe « Zone carrefour — » ni « Flux publiés — ») et Zones carrefours
+(boutons, titres, notes). Le terme du calcul (PageRank, intermédiarité, degré pondéré, degré, proximité, vecteur propre, scores HITS) n'est écrit que dans
+l'onglet Méthodes, en fin de ligne de chaque mesure. Les paragraphes plus anciens de ce README citent encore les doubles noms.
+
 Ce qui part (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `Ouvrir EMIP.command`,
 `Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`, le sceau de
 l'en-tête `app/assets/embleme.png`), `config/`,

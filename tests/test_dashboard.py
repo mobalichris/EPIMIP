@@ -424,7 +424,7 @@ def test_page_rendue_sans_defaut(tmp_path):
             assert c.startswith("python -m src.") and importlib.util.find_spec(c.split()[-1]) is not None
     regl = {r[0]: r for reglages in m["reglages"] for r in reglages}
     # projet d'essai : ni réseau, ni risque, ni zones carrefours calculés → le réglage est dit non disponible, jamais remplacé par une valeur supposée
-    for nom in ("Distance maximale de rattachement d'un village", "Poids de l'indice combiné", "Fenêtre", "Amortissement du PageRank", "Part du flux publié portée sur le réseau"):
+    for nom in ("Distance maximale de rattachement d'un village", "Poids de l'indice combiné", "Fenêtre", "Amortissement du calcul de la fréquentation", "Part du flux publié portée sur le réseau"):
         assert regl[nom][1] is None
     textes = dict(zip(m["ids"], m["textes"]))
     assert "non disponible : module non lancé" in textes["risque"] and "non disponible : module non lancé" in textes["reseau"]

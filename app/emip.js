@@ -1305,7 +1305,7 @@ function hubs(D, st) {                         // onglet « Zones carrefours » 
   ]);
   h += note("Zones carrefours : le poids de chaque zone de santé dans les déplacements, mesuré sur le graphe des flux publiés de la matrice " + m.name + (m.reference ? " (référence)" : "") + " : un nœud par zone suivie ayant au moins un flux publié avec une autre zone suivie, "
     + "un lien orienté par flux publié. Pour les chemins les plus courts (zone de passage, facilité d'accès), la longueur d'un lien est l'inverse de son flux. "
-    + (H.pagerank_damping != null ? "Fréquentation (PageRank) : amortissement de " + nf(H.pagerank_damping, 2) + ", valeur d'usage de l'algorithme et non paramètre calé sur les données. " : "")
+    + (H.pagerank_damping != null ? "Fréquentation : réglage d'amortissement de " + nf(H.pagerank_damping, 2) + ", valeur d'usage du calcul et non paramètre calé sur les données. " : "")
     + "Les flux publiés sont des minimums (rien sous le seuil de publication) : les mesures portent sur un graphe incomplet. " + nf(C.links_with_zone_outside_perimeter) + " liens avec une zone hors des provinces suivies ("
     + nf(C.volume_with_zone_outside_perimeter) + ") ne sont pas dans le graphe. Le niveau village et la classification des hubs (primaire, secondaire, local) ne sont pas calculés : ils attendent les flux village-village et des règles de classement.");
   h += "<div>" + choix("hubMesure", cm[0], C._dispo.map(function (c) { return [c[0], c[1]]; })) + "</div>";
@@ -1320,13 +1320,13 @@ function hubs(D, st) {                         // onglet « Zones carrefours » 
     ["Facilité d'accès", 1, 1], ["Lien avec les zones importantes", 1, 3], ["Grande zone de départ (%)", 1, 2], ["Grande zone d'arrivée (%)", 1, 2]].concat(composite ? [["Indice composite", 1, 3]] : []);
   h += carte("Zones carrefours : mesures par zone de santé", tableau("hubs_zones", entetes, lignes.map(function (l) {
       var z = l[1]; return [prov(l[0]), nom(l[0]), cent(z.pagerank), cent(z.betweenness), z.weighted_degree, z.strength_in, z.strength_out, z.degree_in, z.degree_out, z.closeness, z.eigenvector, cent(z.hub_score), cent(z.authority_score)].concat(composite ? [z.hci] : []); }))
-    + '<p class="vm-kpi-d">Classement selon la mesure choisie. Noms techniques : fréquentation = PageRank ; zone de passage = intermédiarité ; volume des déplacements = degré pondéré ; facilité d\'accès = proximité ; '
-    + "lien avec les zones importantes = vecteur propre ; grande zone de départ = score de hub ; grande zone d'arrivée = score d'autorité. Fréquentation, grande zone de départ et grande zone d'arrivée : parts d'un total de 100 % sur le graphe. "
+    + '<p class="vm-kpi-d">Classement selon la mesure choisie. Fréquentation, grande zone de départ et grande zone d\'arrivée : parts d\'un total de 100 % sur le graphe. '
+    + "Le calcul de chaque mesure est décrit dans l'onglet Méthodes. "
     + "Zone de passage : part des chemins les plus courts entre deux autres zones. Lien avec les zones importantes : une zone située en amont de la plus grande composante fortement connexe vaut 0, c'est la mesure.</p>");
   var parLien = C.edges.filter(function (e) { return ids.has(e[0]) || ids.has(e[1]); }).sort(function (a, b) { return b[3] - a[3] || b[2] - a[2]; });
   h += carte("Liens les plus empruntés par les chemins les plus courts", tableau("hubs_liens", [["Zone de départ"], ["Province"], ["Zone d'arrivée"], ["Province"], ["Flux publié", 1], ["Lien de passage (%)", 1, 2]],
       parLien.map(function (e) { return [nom(e[0]), prov(e[0]), nom(e[1]), prov(e[1]), e[2], cent(e[3])]; }), 60)
-    + '<p class="vm-kpi-d">Lien de passage (intermédiarité du lien) : part des chemins les plus courts entre deux zones qui l\'empruntent. Un lien de faible flux peut être très emprunté s\'il est le seul accès publié à un groupe de zones.</p>');
+    + '<p class="vm-kpi-d">Lien de passage : part des chemins les plus courts entre deux zones qui l\'empruntent. Un lien de faible flux peut être très emprunté s\'il est le seul accès publié à un groupe de zones.</p>');
   var manque = C.missing.filter(function (x) { return ids.has(x[0]); });
   if (manque.length) h += carte("Zones sans valeur", tableau("hubs_manquantes", [["Province"], ["Zone de santé"], ["Raison"]], manque.map(function (x) { return [prov(x[0]), nom(x[0]), x[1]]; }).sort(function (a, b) { return String(a[0]).localeCompare(String(b[0]), "fr") || a[1].localeCompare(b[1], "fr"); }), 0, true)
     + '<p class="vm-kpi-d">Ces zones gardent une valeur manquante : aucune mesure ne leur est attribuée.</p>');
@@ -1771,7 +1771,7 @@ function risque(D, st) {
     h += carte("Méthode", liste([
         "<b>Risque local</b> : " + esc(defs.incidence_per_100k || RIS_DIMS.local.quoi) + ". La tendance compare la fenêtre récente à la précédente. Le taux de reproduction (Rt) n'est pas estimé.",
         "<b>Pression d'importation</b> : " + esc(defs.importation_pressure || RIS_DIMS.importation.quoi) + ".",
-        "<b>Potentiel de diffusion</b> : " + esc(defs.outflow || RIS_DIMS.diffusion.quoi) + ". Sont donnés à côté le nombre de destinations, leur nombre effectif et la fréquentation de la zone (PageRank).",
+        "<b>Potentiel de diffusion</b> : " + esc(defs.outflow || RIS_DIMS.diffusion.quoi) + ". Sont donnés à côté le nombre de destinations, leur nombre effectif et la fréquentation de la zone.",
         "<b>Notes</b> : " + esc(R.normalisation || "") + ". Aucune transformation n'a de paramètre à régler.",
         "<b>Indice combiné</b> : " + (combineCalcule ? "moyenne des trois notes pondérée par " + esc(poidsTexte) + " (" + esc(R.weights_status === "par_defaut_a_confirmer" ? "valeurs par défaut, à confirmer" : String(R.weights_status)) + ")."
           : "non calculé, ses poids ne sont pas fixés (config/model_parameters.yaml, risk_index.weights).") + " Une zone à laquelle il manque une note n'a pas d'indice.",
@@ -1799,15 +1799,15 @@ function fluxMatrice(D, m) {                   // zone de santé de chaque libel
 /* ---------------------------------------------------------------- centralité des zones (graphe des flux publiés) et carte des liens de mobilité */
 var ROUGES = ["#fbd3c1", "#f5a488", "#e66f55", "#c8402f", "#8e1b14"];
 var pctC = function (d) { return function (v) { return nf(100 * v, d) + " %"; }; }, basC = function (t) { return t.charAt(0).toLowerCase() + t.slice(1); };
-var CENTRALITES = [                            // [clé, libellé, format, définition]
-  ["pagerank", "Fréquentation (PageRank)", pctC(2), "part du temps qu'un voyageur qui suivrait les flux publiés au hasard passerait dans la zone"],
-  ["betweenness", "Zone de passage (intermédiarité)", pctC(1), "part des chemins les plus courts entre deux autres zones qui passent par la zone ; deux zones sont d'autant plus proches que leur flux est fort"],
+var CENTRALITES = [                            // [clé, libellé, format, définition] ; un seul nom par mesure, le nom courant (demande du 21/12/2026) : le nom technique n'est écrit que dans l'onglet Méthodes
+  ["pagerank", "Fréquentation", pctC(2), "part du temps qu'un voyageur qui suivrait les flux publiés au hasard passerait dans la zone"],
+  ["betweenness", "Zone de passage", pctC(1), "part des chemins les plus courts entre deux autres zones qui passent par la zone ; deux zones sont d'autant plus proches que leur flux est fort"],
   ["weighted_degree", "Volume des déplacements", function (v) { return nf(v); }, "flux publiés entrants et sortants de la zone"],
   ["degree", "Nombre de liaisons", function (v) { return nf(v); }, "nombre de liens publiés de la zone, entrants et sortants"],
-  ["closeness", "Facilité d'accès (proximité)", function (v) { return nf(v, 1); }, "inverse de la distance moyenne depuis les zones qui peuvent atteindre la zone, par les liens les plus forts"],
-  ["eigenvector", "Lien avec les zones importantes (vecteur propre)", function (v) { return nf(v, 3); }, "importance tirée de celle des zones dont la zone reçoit des flux"],
-  ["hub_score", "Grande zone de départ (score de hub)", pctC(2), "poids de la zone comme point de départ vers les zones qui reçoivent le plus"],
-  ["authority_score", "Grande zone d'arrivée (score d'autorité)", pctC(2), "poids de la zone comme point d'arrivée depuis les zones qui envoient le plus"],
+  ["closeness", "Facilité d'accès", function (v) { return nf(v, 1); }, "inverse de la distance moyenne depuis les zones qui peuvent atteindre la zone, par les liens les plus forts"],
+  ["eigenvector", "Lien avec les zones importantes", function (v) { return nf(v, 3); }, "importance tirée de celle des zones dont la zone reçoit des flux"],
+  ["hub_score", "Grande zone de départ", pctC(2), "poids de la zone comme point de départ vers les zones qui reçoivent le plus"],
+  ["authority_score", "Grande zone d'arrivée", pctC(2), "poids de la zone comme point d'arrivée depuis les zones qui envoient le plus"],
   ["hci", "Indice composite", function (v) { return nf(v, 3); }, "moyenne pondérée des mesures ramenées entre 0 et 1"]
 ];
 function centralites(D, m) {                   // mesures de la matrice affichée, par zone : C._z[id][mesure] ; null si elles ne sont pas calculées
@@ -1837,9 +1837,9 @@ function carteFlux(D, st, m, choisie) {
   var C = centralites(D, m), parZone = choisie !== "" && !!m.perimeter[choisie], moi = parZone ? F.id[choisie] : null;
   if (parZone && !moi) return "";
   // fond de la carte : une mesure de centralité (par défaut, si elles sont calculées) ou les flux publiés
-  var flux = parZone ? [["echanges", "Flux publiés — échanges avec la zone choisie"]]
-    : connu ? [["solde", "Flux publiés — solde (arrivées − départs)"], ["departs", "Flux publiés — départs"], ["arrivees", "Flux publiés — arrivées"]] : [["volume", "Flux publiés — volume (ligne et colonne)"]];
-  var options = (C ? C._dispo.map(function (c) { return ["c:" + c[0], "Zone carrefour — " + c[1]]; }) : []).concat(flux);
+  var flux = parZone ? [["echanges", "Échanges avec la zone choisie"]]
+    : connu ? [["solde", "Solde des arrivées et des départs"], ["departs", "Nombre de départs"], ["arrivees", "Nombre d'arrivées"]] : [["volume", "Volume des flux"]];
+  var options = (C ? C._dispo.map(function (c) { return ["c:" + c[0], c[1]]; }) : []).concat(flux);      // un seul nom par choix (demande du 21/12/2026)
   var fond = options.some(function (o) { return o[0] === st.mobMesure; }) ? st.mobMesure : options[0][0], cm = fond.slice(0, 2) === "c:" ? mesureCentralite(C, fond.slice(2)) : null;
   var tout = zoneIds(D, {province: "", zone: ""}), ids = parZone ? tout : zoneIds(D, {province: st.province, zone: ""}), liens, echanges = {}, legende, cadre = null;
   if (parZone) {
@@ -3105,16 +3105,16 @@ function metListe(D) {
      voir: "Onglet « " + nomOnglet("hubs") + " » ; dégradé de la carte de l'onglet Mobilité.", onglets: ["hubs", "mobilite"],
      blocs: [
        ["Données utilisées", "liste", ["Flux publiés d'une matrice Flowminder, entre les zones suivies."]],
-       ["Mesures, en clair", "liste", [
-         "Fréquentation (PageRank) : part du temps qu'un voyageur passerait dans la zone s'il suivait les flux au hasard.",
-         "Zone de passage (intermédiarité) : part des chemins les plus courts entre deux autres zones qui passent par la zone. Deux zones sont d'autant plus proches que leur flux est fort (longueur d'un lien : inverse du flux).",
-         "Volume des déplacements : somme des flux publiés entrants et sortants de la zone.",
-         "Nombre de liaisons : nombre de zones avec lesquelles la zone a un flux publié.",
-         "Facilité d'accès (proximité) : inverse de la distance moyenne depuis les zones qui peuvent atteindre la zone.",
-         "Lien avec les zones importantes (vecteur propre) : une zone compte davantage si elle reçoit des flux de zones qui comptent.",
-         "Grande zone de départ, grande zone d'arrivée (scores HITS) : une bonne zone de départ envoie vers de bonnes zones d'arrivée, et inversement."]],
+       ["Mesures, en clair", "liste", [      // un seul nom par mesure dans l'outil (demande du 21/12/2026) ; le terme du calcul n'est donné qu'ici, en fin de ligne, pour qui veut le retrouver
+         "Fréquentation : part du temps qu'un voyageur passerait dans la zone s'il suivait les flux au hasard. Calcul : PageRank.",
+         "Zone de passage : part des chemins les plus courts entre deux autres zones qui passent par la zone. Deux zones sont d'autant plus proches que leur flux est fort (longueur d'un lien : inverse du flux). Calcul : intermédiarité.",
+         "Volume des déplacements : somme des flux publiés entrants et sortants de la zone. Calcul : degré pondéré.",
+         "Nombre de liaisons : nombre de zones avec lesquelles la zone a un flux publié. Calcul : degré.",
+         "Facilité d'accès : inverse de la distance moyenne depuis les zones qui peuvent atteindre la zone. Calcul : proximité.",
+         "Lien avec les zones importantes : une zone compte davantage si elle reçoit des flux de zones qui comptent. Calcul : vecteur propre.",
+         "Grande zone de départ et grande zone d'arrivée : une bonne zone de départ envoie vers de bonnes zones d'arrivée, et inversement. Calcul : scores HITS."]],
        ["Réglages et conventions", "reglages", [
-         ["Amortissement du PageRank", H && H.pagerank_damping != null ? nf(H.pagerank_damping, 2) : null, "convention"],
+         ["Amortissement du calcul de la fréquentation", H && H.pagerank_damping != null ? nf(H.pagerank_damping, 2) : null, "convention"],
          ["Indice composite", H ? (H.composite && H.composite.weights ? "calculé avec les poids inscrits" : "non calculé : poids non fixés") : null, H && H.composite && H.composite.weights ? "defaut" : "afixer"]]],
        ["Limites", "liste", [
          "Le graphe est incomplet : les flux sous le seuil de publication manquent, comme les liens avec les zones hors des provinces suivies.",

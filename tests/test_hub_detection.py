@@ -224,8 +224,12 @@ def test_des_flux_au_tableau_de_bord(tmp_path):
     # la zone du filtre du haut s'affiche d'elle-même ; un second clic sur elle (« ensemble ») revient à l'ensemble des flux ; une zone cliquée l'emporte sur le filtre
     assert mc["filtre"] == {"rang": mc["premiere"][0], "ensemble": "", "titre": True, "titreEnsemble": True, "clicGagne": "7"}
     # onglet Hubs : les mots des équipes (« zones carrefours », « fréquentation », « zone de passage »), le nom technique entre parenthèses
-    for texte in ("Zones carrefours : mesures par zone de santé", "Carte des zones carrefours : fréquentation (PageRank)", "Première zone carrefour", "Zone de passage (intermédiarité)",
+    for texte in ("Zones carrefours : mesures par zone de santé", "Carte des zones carrefours : fréquentation", "Première zone carrefour", "Zone de passage",
                   "Non calculé : poids à fixer", "Liens les plus empruntés par les chemins les plus courts"):
         assert texte in p["hubs"], texte
     assert "Zones carrefours non calculées" not in p["hubs"] and "entralité" not in p["hubs"]              # le mot « centralité » n'est plus écrit dans l'onglet
-    assert "Zone carrefour — Fréquentation (PageRank)" in p["mobilite"] and "Centralité —" not in p["mobilite"]
+    # un seul nom par mesure (demande du 21/12) : ni nom technique entre parenthèses, ni préfixe, dans les onglets Mobilité et Zones carrefours ; le terme du calcul reste dans l'onglet Méthodes
+    assert 'value="c:pagerank" selected>Fréquentation</option>' in p["mobilite"] and "Centralité —" not in p["mobilite"]
+    for mot in ("PageRank", "intermédiarité", "vecteur propre", "score de hub", "score d'autorité", "(proximité)", "degré pondéré", "Zone carrefour —", "Flux publiés —"):
+        assert mot not in p["mobilite"] and mot not in p["hubs"] and mot not in p["zone"], mot
+    assert "Fréquentation : part du temps" in b["methodes"]["textes"][6] and "Calcul : PageRank." in b["methodes"]["textes"][6]
