@@ -68,7 +68,7 @@ def test_des_itineraires_aux_emplacements(tmp_path):
     assert ligne["rank"] == 1 and ligne["zs_id"] == "Z2" and ligne["nearest_existing_activated"] is True and ligne["captured_cumulative_min"] == 90.0 and s["volumes"]["routed"] == 90.0
     assert {m[1]: m[2] for m in d["modules"]}["Planification de la surveillance"].startswith("Emplacements proposés d'après les flux : 1 points classés")
     assert json.loads((surveillance / "proposed_sites_report.json").read_text(encoding="utf-8"))["input"]["pairs_with_route"] == 1
-    # onglet Hubs : le sous-bouton « Points de contrôle proposés » montre les mêmes indicateurs, la même carte et le même tableau que l'onglet Points de contrôle
+    # « Points de contrôle proposés » : sous-bouton de l'onglet Points de contrôle depuis le 21/12 (déplacé de l'onglet Zones carrefours) ; mêmes indicateurs, même carte, même tableau
     import shutil
     import subprocess
     from pathlib import Path
@@ -78,9 +78,9 @@ def test_des_itineraires_aux_emplacements(tmp_path):
     sortie = subprocess.run(["node", str(racine / "tests" / "render_page.cjs"), str(racine / "app"), str(E.write(tmp_path, d))], capture_output=True, text=True, timeout=120)
     assert sortie.returncode == 0, sortie.stderr[-2000:]
     b = json.loads(sortie.stdout)
-    h = b["hubsProposes"]
+    h = b["pointsProposes"]
     assert b["defauts"] == [] and h["calcule"] is True and h["nb"] == 1 and h["bas"] == pytest.approx(100.0) and h["haut"] == pytest.approx(100.0)
-    assert h["boutonsDefaut"] == ["Zones carrefours*", "Points de contrôle proposés"] and h["boutons"] == ["Zones carrefours", "Points de contrôle proposés*"]      # la vue des zones carrefours reste celle par défaut
+    assert h["boutonsDefaut"] == ["Points existants*", "Points de contrôle proposés"] and h["boutons"] == ["Points existants", "Points de contrôle proposés*"]      # la vue des zones carrefours reste celle par défaut
     assert h["titres"] == ["Carte des emplacements proposés", "Tableau des emplacements proposés"]
     assert dict(h["cartes"])["Capté par 1 points, au moins"] == "100,0 %" and dict(h["cartes"])["Flux porté sur le réseau"] == "90"
     assert "emplacements/emplacementsproposescarteettableau" in b["blocs"]["pages"]                   # le bloc reste aussi dans l'onglet Points de contrôle

@@ -37,7 +37,7 @@ const etats = [{}, {province: D.meta.provinces[0]}, {province: D.meta.provinces[
                {risMesure: "importation", risBloc: "investiguer"}, {risMesure: "local", risBloc: "evolution", province: D.meta.provinces[0]}, {risMesure: "diffusion", risBloc: "sensibilite"},
                {risBloc: "zones"}, {risBloc: "aires", zone: zone ? zone[0] : ""}, {risMesure: "importation", risBloc: "origines", zone: zone ? zone[0] : ""}, {risBloc: "methode", risMesure: "inconnue"},
                {resOuverts: "flux_zones,flux_provinces,provinces,zones,classes"},
-               {hubVue: "proposes"}, {hubVue: "proposes", pcNb: "50", province: D.meta.provinces[0]}, {hubVue: "proposes", zone: zone ? zone[0] : ""}, {hubVue: "inconnue"},
+               {pcMode: "proposes"}, {pcMode: "proposes", pcNb: "50", province: D.meta.provinces[0]}, {pcMode: "proposes", zone: zone ? zone[0] : ""}, {pcMode: "inconnue"},
                {risVue: "placer"}, {risVue: "placer", pcNb: "50", province: D.meta.provinces[0]}, {risVue: "placer", risCouches: "aucune", zone: zone ? zone[0] : ""}, {fond: "osm"}, {fond: "google", risVue: "placer"},
                {pcBloc: "phares/indicateurspharesetcartedespoints"}, {pcBloc: "phares/indicateurspharesetcartedespoints", province: D.meta.provinces[0], zone: zone ? zone[0] : ""}, {pcVue: "phares", pcW0: 1, pcW1: 2}];
 if (D.checkpoints && D.checkpoints.registry) for (const p of D.checkpoints.registry.points.slice(0, 6)) etats.push({pcPoint: page.pcId(p)}, {pcPoint: page.pcId(p), province: p.p, zone: p.z || ""});      // fiche d'un point, avec et sans filtres
@@ -252,13 +252,13 @@ if (D.checkpoints && D.checkpoints.registry) {
   const exemple = pts.find((p) => p.lon != null && p.pc !== "hors des zones suivies" && page.pcQualite(p).presents.length && page.pcQualite(p).absents.length) || pts.find((p) => p.lon != null) || pts[0], id = page.pcId(exemple);
   const clics = (h) => (h.match(/data-clic="1" data-etat="pcPoint"/g) || []).length, fiches = (h) => h.split('id="fiche-point"').length - 1, resume = (h) => (h.match(/<div class="vm-qualite">[\s\S]*?<\/p><\/div>/) || [""])[0];
   const blocs = [...vue("controle", {pcDetail: "1"}).matchAll(/<option value="([a-z]+\/[a-z0-9]+)"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]).filter((b) => /^Carte |carte et tableau/.test(b[1]));
-  const lieux = [["apercu", {}], ["surveillance", {}], ["hubs", {hubVue: "proposes"}], ["risque", {risVue: "placer"}]].concat(blocs.map((b) => ["controle", {pcBloc: b[0]}]));
+  const lieux = [["apercu", {}], ["surveillance", {}], ["controle", {pcMode: "proposes"}], ["risque", {risVue: "placer"}]].concat(blocs.map((b) => ["controle", {pcBloc: b[0]}]));
   const qualites = [{cab: true, bri: true, kit: true, tab: true, sl: true, sol: true}, {cab: true, bri: false, kit: true, tab: null, sl: false, sol: false}, {cab: false, bri: false, kit: false, tab: false, sl: false, sol: false},
                     {cab: null, bri: null, kit: null, tab: null, sl: null, sol: null}, {cab: true, bri: true, kit: null, tab: null, sl: null, sol: null}, {cab: false, bri: null, kit: null, tab: null, sl: null, sol: null}];
   const equip = "dispositif/equipementetrapportagedespointscarteettableau", merc = (h) => (h.match(/data-merc="([^"]*)"/) || [null, null])[1];
   bilan.fiche = {point: exemple.n, id, qualite: page.pcQualite(exemple),
-    lieux: lieux.map(([o, e]) => { const partie = (h) => o === "controle" ? detailDe(h) : h, sans = partie(vue(o, e)), avec = partie(vue(o, Object.assign({pcPoint: id}, e)));      // Points de contrôle : le bloc détaillé, sous la vue générale
-      return {ou: o + (e.pcBloc ? "/" + e.pcBloc : e.hubVue || e.risVue ? "/" + (e.hubVue || e.risVue) : ""), clics: clics(sans), canevas: sans.indexOf('id="carte-couches"') >= 0, ficheSans: fiches(sans), ficheAvec: fiches(avec),
+    lieux: lieux.map(([o, e]) => { const partie = (h) => o === "controle" && !e.pcMode ? detailDe(h) : h, sans = partie(vue(o, e)), avec = partie(vue(o, Object.assign({pcPoint: id}, e)));      // Points de contrôle : le bloc détaillé, sous la vue générale
+      return {ou: e.pcMode ? "points-proposes" : o + (e.pcBloc ? "/" + e.pcBloc : e.risVue ? "/" + e.risVue : ""), clics: clics(sans), canevas: sans.indexOf('id="carte-couches"') >= 0, ficheSans: fiches(sans), ficheAvec: fiches(avec),
               titreFiche: avec.indexOf("Fiche du point : " + exemple.n) >= 0, resume: resume(avec).length > 0, fermer: avec.indexOf('data-etat="pcPoint" data-valeur="">Fermer la fiche') >= 0, cercle: avec.split('stroke="#f6c544"').length - 1}; }),
     resume: resume(vue("risque", {risVue: "placer", pcPoint: id})).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), jauge: [...resume(vue("risque", {risVue: "placer", pcPoint: id})).matchAll(/<i class="([a-z]+)" title="([^"]*)"/g)].map((m) => [m[1], m[2]]),
     exemples: qualites.map((q) => { const r = page.pcQualite(q); return [r.titre, r.presents.length, r.absents.length, r.inconnus.length]; }),
@@ -269,14 +269,19 @@ if (D.checkpoints && D.checkpoints.registry) {
     cadreGeneral: merc(vue("controle", {pcPoint: id})) === merc(vue("controle")),
     sansRegistre: (() => { const E = Object.assign({}, D, {checkpoints: null, _points: null, _pcNoms: null, _pcTitres: null}); return ["apercu", "surveillance", "risque"].map((o) => fiches(page.rendre(E, Object.assign(page.etatInitial(), {tab: o, risVue: "placer", pcPoint: id})).page)); })()};
 }
-// onglet Hubs : sous-bouton « Points de contrôle proposés » (carte et tableau des emplacements proposés d'après les flux)
-bilan.hubsProposes = null;
+// « Points de contrôle proposés » : sous-bouton de l'onglet Points de contrôle depuis le 21/12 (avant : de l'onglet Zones carrefours, qui n'a plus de sous-bouton)
+bilan.pointsProposes = null;
 {
-  const vue = (plus) => page.rendre(D, Object.assign(page.etatInitial(), {tab: "hubs"}, plus || {})).page, boutons = (h) => [...h.matchAll(/data-etat="hubVue" data-valeur="([a-z]+)" aria-pressed="(true|false)">([^<]*)</g)].map((m) => m[3] + (m[2] === "true" ? "*" : ""));
-  const defaut = vue(), proposes = vue({hubVue: "proposes"}), c = page.emplContexte(D, page.etatInitial());
-  bilan.hubsProposes = {boutonsDefaut: boutons(defaut), boutons: boutons(proposes), titres: titresDe(proposes), cartes: cartesDe(proposes), reperes: (proposes.match(/<g[^>]*><title>Rang /g) || []).length,
-                        calcule: !!c, nb: c ? c.nb : null, bas: c ? c.bas : null, haut: c ? c.haut : null, memeCarte: !c || proposes.indexOf("Carte des emplacements proposés") >= 0,
-                        cinquante: c ? (vue({hubVue: "proposes", pcNb: "50"}).match(/<g[^>]*><title>Rang /g) || []).length : null};
+  const vue = (plus) => page.rendre(D, Object.assign(page.etatInitial(), {tab: "controle"}, plus || {})), boutons = (h) => [...h.matchAll(/data-etat="pcMode" data-valeur="([a-z]+)" aria-pressed="(true|false)">([^<]*)</g)].map((m) => m[3] + (m[2] === "true" ? "*" : ""));
+  const defaut = vue().page, proposes = vue({pcMode: "proposes"}).page, c = page.emplContexte(D, page.etatInitial());
+  const carrefours = page.rendre(D, Object.assign(page.etatInitial(), {tab: "hubs", hubVue: "proposes"})).page;
+  bilan.pointsProposes = {boutonsDefaut: boutons(defaut), boutons: boutons(proposes), titres: titresDe(proposes), cartes: cartesDe(proposes), reperes: (proposes.match(/<g[^>]*><title>Rang /g) || []).length,
+                          calcule: !!c, nb: c ? c.nb : null, bas: c ? c.bas : null, haut: c ? c.haut : null, memeCarte: !c || proposes.indexOf("Carte des emplacements proposés") >= 0,
+                          cinquante: c ? (vue({pcMode: "proposes", pcNb: "50"}).page.match(/<g[^>]*><title>Rang /g) || []).length : null,
+                          inconnue: vue({pcMode: "inconnue"}).page === defaut, generaleAbsente: !c || proposes.indexOf("Tableaux et graphiques détaillés") < 0,
+                          calendriers: [/type="date"/.test(vue().filtres), /type="date"/.test(vue({pcMode: "proposes"}).filtres)],
+                          carrefours: {sousBoutons: /data-etat="(hubVue|pcMode)"/.test(carrefours), emplacements: /emplacements proposés/i.test(carrefours),
+                                       inchangee: carrefours === page.rendre(D, Object.assign(page.etatInitial(), {tab: "hubs"})).page}};
 }
 // cartes dynamiques : chaque carte de zones ou d'aires porte sa projection de Mercator et un groupe zoomable ; les tuiles de fond se placent comme le veulent les formules habituelles
 bilan.dynamique = (() => {

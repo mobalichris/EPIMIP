@@ -533,7 +533,7 @@ function filtres(D, st) {
   if (D.epi && D.epi.weeks.length && (st.tab === "apercu" || st.tab === "epidemio")) {
     h += calendriers(D, st, false);
   }
-  if (st.tab === "controle" && D.checkpoints && D.checkpoints.weeks.length) {
+  if (st.tab === "controle" && D.checkpoints && D.checkpoints.weeks.length && pcMode(D, st) !== "proposes") {      // la période ne porte que sur l'activité des points existants
     h += calendriers(D, st, true);
   }
   return h + (st.tab === "donnees" ? "" : choixFond(st));
@@ -1268,14 +1268,15 @@ function reseau(D, st) {
      "La distance maximale de rattachement est un paramètre documenté.", "Un village non rattachable est signalé et conservé : il n'est jamais supprimé en silence."]);
   return kpis(ligneReseau(D, st)) + sous + (mode === "od" ? carteOD(D, st) : carteReseau(D, st)) + tableauxReseau(D, st);
 }
-var HUB_VUES = [["centralite", "Zones carrefours"], ["proposes", "Points de contrôle proposés"]];      // « zones carrefours » : le mot des équipes pour la centralité des zones
-function hubsProposes(D, st) {                 // emplacements proposés d'après les flux portés sur le réseau : indicateurs, carte et tableau (les mêmes que dans l'onglet Points de contrôle)
+/* Points de contrôle proposés d'après les flux portés sur le réseau : indicateurs, carte et tableau. Cette vue était un sous-bouton de l'onglet
+   Zones carrefours (ex-Hubs) ; elle a été déplacée dans l'onglet Points de contrôle à la demande de l'utilisateur (21/12/2026). */
+var PC_MODES = [["existants", "Points existants"], ["proposes", "Points de contrôle proposés"]];
+function pcMode(D, st) { return (st || {}).pcMode === "proposes" && emplContexte(D, st || {}) ? "proposes" : "existants"; }      // vue affichée dans l'onglet Points de contrôle
+function pointsProposes(D, st) {
   var c = emplContexte(D, st);
   return emplKpis(c) + emplCarteTableau(D, st, c);
 }
-function hubs(D, st) {
-  var proposes = !!emplContexte(D, st || {}), vueHub = proposes && (st || {}).hubVue === "proposes" ? "proposes" : "centralite", sousBoutons = proposes ? "<div>" + choix("hubVue", vueHub, HUB_VUES) + "</div>" : "";
-  if (vueHub === "proposes") return sousBoutons + hubsProposes(D, st);
+function hubs(D, st) {                         // onglet « Zones carrefours » : une seule vue, sans sous-bouton, depuis le 21/12/2026
   var H = D.hubs, m = null, k = 0;
   if (H && D.mobility.length) {
     var ref = D.mobility.findIndex(function (x) { return x.reference; });
@@ -1283,13 +1284,13 @@ function hubs(D, st) {
     m = D.mobility[k];
   }
   var C = m ? centralites(D, m) : null;
-  if (!C || !D.population) return sousBoutons + nonCalcule(D, ["Zones carrefours", "Zones de passage", "Flux entrants", "Flux sortants", "Corridors"], ["2", "3", "4"],
+  if (!C || !D.population) return nonCalcule(D, ["Zones carrefours", "Zones de passage", "Flux entrants", "Flux sortants", "Corridors"], ["2", "3", "4"],
     "<b>Zones carrefours non calculées (étape 4).</b> Le poids des zones de santé dans les déplacements se calcule à partir de la mobilité observée : lancer <code>python -m src.network.hub_detection</code>, puis <code>python -m src.monitoring.dashboard_export</code>. Aucun classement provisoire n'est affiché.");
   var st2 = st || {}, cm = mesureCentralite(C, st2.hubMesure || "pagerank"), zones = {}, ids = zoneIds(D, {province: st2.province, zone: ""});
   D.population.zones.forEach(function (z) { zones[z[0]] = [z[1], z[2]]; });
   var nom = function (id) { return zones[id] ? zones[id][0] : id; }, prov = function (id) { return zones[id] ? zones[id][1] : null; };
   var lignes = C.zones.filter(function (l) { return ids.has(l[0]); }).map(function (l) { return [l[0], C._z[l[0]]]; }).sort(function (a, b) { return (b[1][cm[0]] || 0) - (a[1][cm[0]] || 0); });
-  var h = sousBoutons + (D.mobility.length > 1 ? "<div>" + choix("matrix", String(k), D.mobility.map(function (x, i) { return [String(i), x.name + (x.reference ? " · référence" : "")]; })) + "</div>" : "");
+  var h = (D.mobility.length > 1 ? "<div>" + choix("matrix", String(k), D.mobility.map(function (x, i) { return [String(i), x.name + (x.reference ? " · référence" : "")]; })) + "</div>" : "");
   var composite = C._dispo.some(function (c) { return c[0] === "hci"; }), tete = lignes[0];
   h += kpis([
     {l: "Zones dans le graphe", v: nf(C.nodes), d: "sur " + nf(C.zones_in_perimeter) + " zones suivies ; " + nf(C.zones_absent_from_matrix) + " absentes de la matrice, " + nf(C.zones_without_published_link) + " sans flux publié"},
@@ -2905,7 +2906,8 @@ function controle(D, st) {
   if (!C && !S) return nonCalcule(D, ["Points recensés", "Personnes passées", "Personnes screenées", "Alertes remontées"], ["7"],
     "<b>Points de contrôle non importés.</b> Déposer les classeurs (cartographie des PoE et PoC, base de mobilité des coordinations, liste des alertes aux points) dans le dossier data, puis lancer "
     + "<code>python -m src.surveillance.control_points</code> et <code>python -m src.monitoring.dashboard_export</code>. Aucun chiffre n'est affiché ici tant que cet import n'a pas tourné.");
-  var h = "";
+  var h = emplContexte(D, st || {}) ? "<div>" + choix("pcMode", pcMode(D, st), PC_MODES) + "</div>" : "";      // sous-boutons, seulement quand des emplacements proposés sont calculés
+  if (pcMode(D, st) === "proposes") return h + pointsProposes(D, st);
   if (C && C.not_found && C.not_found.length) h += '<p class="vm-alerte"><b>Fichier(s) non trouvé(s) au dernier import :</b> ' + esc(C.not_found.map(function (k) { return {registry: "cartographie des points", activity: "base d'activité", alerts: "liste des alertes"}[k] || k; }).join(", ")) + ".</p>";
   h += pcVueGenerale(D, st);
   // tableaux et graphiques détaillés : repliés en bas de l'onglet, ouverts par leur bouton (ou par un bloc demandé) ; rien n'est calculé tant qu'ils sont fermés
@@ -3095,7 +3097,7 @@ function metListe(D) {
 
     {id: "carrefours", bouton: "Zones carrefours", titre: "Zones carrefours : le poids de chaque zone dans les déplacements",
      quoi: "Quelles zones comptent le plus dans les déplacements. Les zones forment un graphe : un point par zone, un lien par flux publié entre deux zones.",
-     voir: "Onglet « " + nomOnglet("hubs") + " », sous-bouton « Zones carrefours » ; dégradé de la carte de l'onglet Mobilité.", onglets: ["hubs", "mobilite"],
+     voir: "Onglet « " + nomOnglet("hubs") + " » ; dégradé de la carte de l'onglet Mobilité.", onglets: ["hubs", "mobilite"],
      blocs: [
        ["Données utilisées", "liste", ["Flux publiés d'une matrice Flowminder, entre les zones suivies."]],
        ["Mesures, en clair", "liste", [
@@ -3199,8 +3201,8 @@ function metListe(D) {
 
     {id: "emplacements", bouton: "Emplacements proposés", titre: "Où placer des points de contrôle : captage des flux, puis flux pesés par l'épidémiologie",
      quoi: "Sur quels tronçons placer des points pour voir passer la plus grande part des déplacements — d'après le mouvement seul, puis en donnant plus de poids aux déplacements qui partent des zones touchées.",
-     voir: "Onglet « " + nomOnglet("hubs") + " », sous-bouton « Points de contrôle proposés » ; onglet Risque, sous-bouton « Où placer les points de contrôle » ; onglet Points de contrôle, « Emplacements proposés ».",
-     onglets: ["hubs", "risque", "controle"],
+     voir: "Onglet Points de contrôle, sous-bouton « Points de contrôle proposés » ; onglet Risque, sous-bouton « Où placer les points de contrôle ».",
+     onglets: ["controle", "risque"],
      blocs: [
        ["Données utilisées", "liste", [
          "Itinéraires par paire de zones, issus des flux portés sur le réseau : pour chaque paire et chaque tronçon, la part des déplacements de la paire qui y passe.",
@@ -3252,7 +3254,7 @@ function methodes(D, st) {
 }
 var SECTIONS = {controle: controle, apercu: apercu, population: population, reseau: reseau, mobilite: mobilite, hubs: hubs, risque: risque, surveillance: surveillance, suivi: suivi, donnees: donnees, methodes: methodes};
 function nomOnglet(cle) { var t = TABS.filter(function (x) { return x[0] === cle; })[0]; return t ? t[1] : cle; }      // nom affiché d'un onglet
-function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", matrix: null, mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", hubVue: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: "", metVue: "", j0: "", j1: "", pcJ0: "", pcJ1: ""}; }
+function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", matrix: null, mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", pcMode: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: "", metVue: "", j0: "", j1: "", pcJ0: "", pcJ1: ""}; }
 /* Bas de page (demande du 21/12/2026, 10 h 08) : bloc institutionnel affiché sous chaque onglet, sur le modèle du bas de page d'E-Mapping DRC.
    Tous ses textes viennent de config/settings.yaml (`interface.footer`), par `meta.footer` ; sans ce bloc, aucun bas de page.
    L'ancien pied de page (date de préparation, lieu de l'outil, sources) a été retiré le même jour à 7 h 41 et n'est pas revenu. */
@@ -3648,7 +3650,7 @@ function demarrer() {
   afficher();
 }
 
-var api = {choisirJour: choisirJour, semaineDuJour: semaineDuJour, bornesCalendrier: bornesCalendrier, calendriers: calendriers, finSemaine: finSemaine, estJour: estJour, nomOnglet: nomOnglet, methodes: methodes, metListe: metListe, metStatuts: MET_STATUTS, tableModules: tableModules, lieuPage: lieuPage, pied: pied, epidemio: epidemio, ajouts: ajouts, ajoutEnPlace: ajoutEnPlace, ajoutSuivi: ajoutSuivi, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
+var api = {pcMode: pcMode, pointsProposes: pointsProposes, choisirJour: choisirJour, semaineDuJour: semaineDuJour, bornesCalendrier: bornesCalendrier, calendriers: calendriers, finSemaine: finSemaine, estJour: estJour, nomOnglet: nomOnglet, methodes: methodes, metListe: metListe, metStatuts: MET_STATUTS, tableModules: tableModules, lieuPage: lieuPage, pied: pied, epidemio: epidemio, ajouts: ajouts, ajoutEnPlace: ajoutEnPlace, ajoutSuivi: ajoutSuivi, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
 root.EMIP_PAGE = api;
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 if (root.document) { if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", demarrer); else demarrer(); }

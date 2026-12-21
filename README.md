@@ -98,6 +98,11 @@ au dernier jour ; « du » après « au » : les deux sont échangés ; un calen
 clavier l'est à la touche Entrée ou à la sortie du champ. Compter au jour près demanderait des comptes par jour dans les imports (non fait).
 Fonctions : `calendriers`, `choisirJour`, `semaineDuJour`, `bornesCalendrier` dans `app/emip.js`.
 
+« Points de contrôle proposés » (demande du 21/12/2026) : cette vue (indicateurs, choix du nombre de points, carte et tableau des emplacements proposés d'après les
+flux) a quitté l'onglet Zones carrefours pour l'onglet Points de contrôle, où elle est le second sous-bouton, à côté de « Points existants » (vue par défaut, état
+`pcMode`). L'onglet Zones carrefours n'a plus de sous-bouton. Les calendriers de l'onglet ne s'affichent que pour « Points existants ». Les paragraphes plus
+anciens de ce README décrivent encore l'ancien emplacement.
+
 Ce qui part (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `Ouvrir EMIP.command`,
 `Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`, le sceau de
 l'en-tête `app/assets/embleme.png`), `config/`,

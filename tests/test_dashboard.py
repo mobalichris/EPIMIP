@@ -300,7 +300,8 @@ def test_page_rendue_sans_defaut(tmp_path):
     assert b["onglets"] == 600 and b["defauts"] == [] and b["hubs"] is None  # 12 onglets × 50 sélections ; centralités non calculées dans ce projet d'essai
     assert b["risque"] is None                                               # indices de risque non calculés : l'onglet l'annonce
     assert b["blocs"] is None                                                # ni points de contrôle ni emplacements proposés : l'onglet annonce « non importé »
-    assert b["phares"] is None and b["fiche"] is None and b["hubsProposes"]["calcule"] is False and b["hubsProposes"]["boutonsDefaut"] == []      # sans emplacements calculés, l'onglet Hubs ne propose pas le sous-bouton
+    assert b["phares"] is None and b["fiche"] is None and b["pointsProposes"]["calcule"] is False and b["pointsProposes"]["boutonsDefaut"] == []      # sans emplacements calculés, l'onglet Points de contrôle n'a pas de sous-bouton
+    assert b["pointsProposes"]["carrefours"] == {"sousBoutons": False, "emplacements": False, "inchangee": True} and b["pointsProposes"]["inconnue"] is True
     # cartes dynamiques : toute carte de zones ou d'aires porte sa projection de Mercator et un groupe zoomable ; les tuiles de fond tombent où le veulent les formules habituelles
     k = b["dynamique"]
     assert k["sansProjection"] == 0 and k["groupes"] == k["cartes"] == k["fermes"] and k["ecart"] < 1e-6 and k["couvre"] is True and (k["niveau"], k["niveauProche"]) == (6, 9)
@@ -352,7 +353,9 @@ def test_page_rendue_sans_defaut(tmp_path):
     # noms choisis par l'utilisateur le 21/12 pour les anciens onglets « Réseau » et « Hubs » ; les textes qui citent ces onglets suivent
     assert sp["onglets"][:4] == ["Vue d'ensemble", "Routes et trajets*", "Mobilité", "Zones carrefours"] and not any(x.startswith(("Réseau", "Hubs")) for x in sp["onglets"])     # * : onglet ouvert
     assert "Onglet « Routes et trajets », sous-bouton « Population »" in b["methodes"]["textes"][1] and "Ouvrir Routes et trajets<" in b["methodes"]["textes"][1]
-    assert "Onglet « Zones carrefours », sous-bouton « Zones carrefours »" in b["methodes"]["textes"][6] and "Ouvrir Zones carrefours<" in b["methodes"]["textes"][6]
+    assert "Onglet « Zones carrefours » ; dégradé" in b["methodes"]["textes"][6] and "Ouvrir Zones carrefours<" in b["methodes"]["textes"][6]
+    # « Points de contrôle proposés » se trouve dans l'onglet Points de contrôle (déplacé de l'onglet Zones carrefours le 21/12)
+    assert "Onglet Points de contrôle, sous-bouton « Points de contrôle proposés »" in b["methodes"]["textes"][10] and b["methodes"]["ouvrir"][10] == ["controle", "risque"]
     assert not any("Onglet Réseau" in x or "Onglet Hubs" in x or "Ouvrir Réseau" in x or "Ouvrir Hubs" in x for x in b["methodes"]["textes"])
     assert sp["boutons"][0] == "Réseau et flux par tronçon" and sp["boutons"][-1] == "Population*" and sp["boutonsReseau"][0] == "Réseau et flux par tronçon*" and sp["boutonsReseau"][-1] == "Population"
     assert sp["chiffres"] and sp["carte"] and sp["reseauIntact"]
