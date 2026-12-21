@@ -274,7 +274,7 @@ def test_des_indices_au_tableau_de_bord(tmp_path):
     assert sortie.returncode == 0, sortie.stderr[-2000:]
     b = json.loads(sortie.stdout)
     q = b["risque"]
-    assert b["defauts"] == [] and b["onglets"] == 550 + 4 * 8 * 4 and q["zones"] == 3 and q["classees"] == 3 and q["renforcer"] == [] and q["semaines"] == 7      # 4 dimensions × 8 blocs × 4 sélections
+    assert b["defauts"] == [] and b["onglets"] == 600 + 4 * 8 * 4 and q["zones"] == 3 and q["classees"] == 3 and q["renforcer"] == [] and q["semaines"] == 7      # 4 dimensions × 8 blocs × 4 sélections
     assert [x[1] for x in q["tete"]] == ["Bunia", "Nizi", "Beni"] and q["tete"][0][8] == ["combiné élevé", "local élevé", "diffusion élevée"] and q["rangs"]["importation"] == {"Z2": 1, "Z1": 2, "Z3": 3}
     page = q["pages"]["defaut"]
     assert "Chiffres — Les 2 provinces suivies" in page and "Carte — indice combiné" in page

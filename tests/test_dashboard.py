@@ -1,5 +1,6 @@
 """Tableau de bord local : aucune valeur fabriquée, lecture sans bibliothèque géospatiale, page rendue sans défaut."""
 import json
+import re
 import shutil
 import sqlite3
 import struct
@@ -111,6 +112,28 @@ def _gpkg(chemin, table, colonnes, lignes, srs=4326, enveloppe=False):
         c.execute(f'insert into "{table}" (geom, ' + ", ".join(f'"{x}"' for x in colonnes) + ") values (" + ", ".join("?" * (len(colonnes) + 1)) + ")", (blob, *attributs))
     c.commit()
     c.close()
+
+
+def test_attributs_de_geopackage_sans_bibliotheque_geographique(tmp_path):
+    """La table d'attributs d'une couche se lit avec la bibliothèque standard : c'est ce que fait l'import des alertes sans pyogrio."""
+    f = tmp_path / "data" / "processed" / "geographic" / "health_areas.gpkg"
+    _gpkg(f, "health_areas", ["as_id", "as_name", "zs_id"], [(("a1", "Aire Une", "z1"), _polygone(_carre(0, 0))), (("a2", "Aire Deux", "z1"), None), (("a3", "Aire Trois", "z2"), _polygone(_carre(2, 0)))])
+    lignes = G.read_attributes(f)
+    assert lignes == [{"as_id": "a1", "as_name": "Aire Une", "zs_id": "z1"}, {"as_id": "a2", "as_name": "Aire Deux", "zs_id": "z1"}, {"as_id": "a3", "as_name": "Aire Trois", "zs_id": "z2"}]   # ni la géométrie, ni la clé interne ; ordre du fichier
+    assert G.read_attributes(f, "health_areas") == lignes
+    with pytest.raises(G.GpkgError):
+        G.read_attributes(f, "autre_couche")
+    # l'import des alertes s'en sert quand pyogrio manque
+    from src.epidemiology import alerts_import as AI
+    from src.utils.config import build_settings
+    (f.parent / "health_zones_national.csv").write_text("zs_id,zs_name,province_name,in_study_area\nz1,Zone Une,Ituri,True\nz2,Zone Deux,Ituri,False\n", encoding="utf-8")
+    try:
+        import pyogrio  # noqa: F401
+        pytest.skip("pyogrio est installé : la lecture de secours n'est pas employée ici")
+    except ImportError:
+        pass
+    zones, aires, alias = AI.load_reference_tables(build_settings({}, tmp_path), None)
+    assert list(aires.columns) == ["as_id", "as_name", "zs_id"] and aires["as_name"].tolist() == ["Aire Une", "Aire Deux", "Aire Trois"] and zones["in_study_area"].tolist() == [True, False]
 
 
 def test_lecture_de_geopackage(tmp_path):
@@ -255,9 +278,26 @@ def _rendu(tmp_path, **options):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js absent : la page se vérifie dans le navigateur")
+def test_bas_de_page_des_reglages():
+    """Bas de page (demande du 21/12) : tout vient de `interface.footer` ; les choix de l'utilisateur y sont, les noms de l'autre outil n'y sont pas."""
+    import yaml
+    interface = yaml.safe_load((RACINE / "config" / "settings.yaml").read_text(encoding="utf-8"))["interface"]
+    bas = E.bas_de_page(interface)
+    assert bas["name"] == "Epidemic Mobility Intelligence Platform" and bas["system"] == "Système de gestion de l'incident MVE 17" and bas["motto"] == "Coordonner. Suivre. Évaluer. Agir."
+    assert bas["developers"] == "Christian Ibolobolo, Adelard Lufungula et al." and bas["team"] == "équipe UMIE - INRB & Cellule d'analyse Opérationnelle"
+    assert bas["unit"] == "Unité de Modélisation et Intelligence Épidémique" and bas["institutions"].startswith("Task Force Présidentielle Ebola 17 · Ministère de la Santé Publique")
+    assert len(bas["contacts"]) == 1 and bas["contacts"][0].endswith("@gmail.com") and bas["licence"] == "Logiciel libre sous licence GNU AGPL v3" and bas["version"] == "v1.8"
+    assert bas["licence_url"] == "https://www.gnu.org/licenses/agpl-3.0.html"
+    assert not any(mot in json.dumps(bas, ensure_ascii=False) for mot in ("E-Mapping", "Onesime", "Mbulayi", "Kombe", "ebengo"))
+    # rien n'est supposé : sans bloc, sans nom, ou avec une adresse ou un lien mal formés
+    assert E.bas_de_page(None) is None and E.bas_de_page({}) is None and E.bas_de_page({"footer": {"motto": "x"}}) is None and E.bas_de_page({"footer": "texte"}) is None
+    assert E.bas_de_page({"footer": {"name": " N ", "contacts": ["a@b.cd", "pas une adresse", 'x"y@z.fr', "<a@b.cd>", 5], "licence_url": "javascript:alert(1)", "version": 2}}) == {"name": "N", "version": "2", "contacts": ["a@b.cd"]}
+    assert E.bas_de_page({"footer": {"name": "N", "contacts": "seul@ex.org", "licence_url": "https://ex.org/l"}}) == {"name": "N", "licence_url": "https://ex.org/l", "contacts": ["seul@ex.org"]}
+
+
 def test_page_rendue_sans_defaut(tmp_path):
     b = _rendu(tmp_path)
-    assert b["onglets"] == 550 and b["defauts"] == [] and b["hubs"] is None  # 11 onglets × 50 sélections ; centralités non calculées dans ce projet d'essai
+    assert b["onglets"] == 600 and b["defauts"] == [] and b["hubs"] is None  # 12 onglets × 50 sélections ; centralités non calculées dans ce projet d'essai
     assert b["risque"] is None                                               # indices de risque non calculés : l'onglet l'annonce
     assert b["blocs"] is None                                                # ni points de contrôle ni emplacements proposés : l'onglet annonce « non importé »
     assert b["phares"] is None and b["fiche"] is None and b["hubsProposes"]["calcule"] is False and b["hubsProposes"]["boutonsDefaut"] == []      # sans emplacements calculés, l'onglet Hubs ne propose pas le sous-bouton
@@ -275,18 +315,45 @@ def test_page_rendue_sans_defaut(tmp_path):
     assert k["empreintes"] == ["811c9dc5", "e40c292c", "bf9cf968"] == [lanceur.empreinte(x) for x in ("", "a", "foobar")] and k["sondes"] == list(lanceur.SONDES)
     assert k["dossiers"][0] == k["dossiers"][1] == k["dossiers"][4] and k["dossiers"][2] == k["dossiers"][3] and k["dossiers"][0] != k["dossiers"][2]      # barre finale, casse et écriture Windows indifférentes
     assert k["dossiers"][0] == lanceur.empreinte("/users/x/emip app") and k["dossiers"][2] == lanceur.empreinte("c:/users/élodie/emip app")
-    assert (k["fondSansCle"], k["fondOsm"], k["fondInconnu"]) == ("", "osm", "") and "chargé depuis Internet" in k["pied"]
-    # le pied de page dit vrai selon l'endroit d'où la page est servie : cet ordinateur, le réseau local (partage), Internet (version statique publiée)
+    assert (k["fondSansCle"], k["fondOsm"], k["fondInconnu"]) == ("", "osm", "")
+    # la page rend l'en-tête, les onglets, les filtres, le contenu et le bas de page institutionnel (21/12) ; l'ancien pied de page (date de préparation, lieu, sources) reste retiré
+    assert k["pied"] == ["entete", "filtres", "onglets", "page", "pied"]
+    bas = b["bas"]
+    assert bas["meta"] is None and bas["reel"] == "" and bas["memePartout"] and bas["sansBloc"] == "" and bas["sansNom"] == ""      # projet d'essai sans bloc `footer` : aucun bas de page, rien de supposé
+    assert bas["texte"] == ("Outil d'essai Système d'essai Un. Deux. Développé par Fictif Alpha, Fictif Bêta et al. │ équipe <d'essai> & Cie Unité d'essai "
+                            "Institution A · Institution B essai@exemple.org · autre@exemple.org · Licence d'essai · Outil d'essai v9.9")
+    assert bas["sceau"] and bas["sansSceau"] and bas["echappe"] and bas["licenceSansLien"]
+    assert bas["liens"] == ["mailto:essai@exemple.org", "mailto:autre@exemple.org", "https://exemple.org/licence"]
+    assert bas["sansOptions"] == "Outil d'essai Système d'essai Développé par Fictif Alpha, Fictif Bêta et al. Outil d'essai"
+    # le lieu d'où la page est servie reste reconnu (bouton Google, ajout de données) : cet ordinateur, le réseau local (partage), Internet (version statique publiée)
     assert k["lieux"] == ["local", "local", "local", "local", "reseau", "reseau", "reseau", "ligne", "reseau", "ligne"]
+    # ajout de données : deux emplacements (Épidémiologie, Mobilité), trois fichiers, dans l'outil ouvert sur cet ordinateur seulement
+    a = b["ajouts"]
+    assert a["ligne"] == "" and a["reseau"] == "" and a["dansDonnees"] is True                                      # ni dans la version en ligne, ni sur un autre appareil
+    assert [m for m in re.findall(r'<h3 class="vm-h3">([^<]*)</h3>', a["local"])] == ["Épidémiologie", "Mobilité"]
+    assert re.findall(r'<form class="vm-ajout-lot" data-ajout="([a-z_]+)">', a["local"]) == ["linelist", "alertes_points", "flowminder"]
+    assert re.findall(r'<input type="file" accept="([^"]+)"', a["local"]) == [".csv", ".xlsx", ".csv"] and a["local"].count('type="date"') == 1 and a["local"].count('type="checkbox"') == 1
+    assert a["local"].count("<button") == 3 and a["local"].count('<button type="submit" class="vm-btn" disabled>') == 3 and "reste sur cet ordinateur" in a["local"]   # rien ne part sans fichier choisi
+    place = a["enPlace"]
+    assert place[0] == "En place : LINELIST_16122026.csv, export du 16 déc. 2026 (69,0 Mo, dossier data/raw/epidemiological)." and place[1] == "Aucun fichier en place."
+    assert "LISTE &lt;b&gt; POE.xlsx" in place[2] and "<b> POE" not in place[2]                                    # un nom de fichier n'est jamais lu comme du code
+    assert "(entrées, mois non annoncé)" in place[3] and "(sorties, 2026-04, <b>matrice de référence</b>)" in place[3] and place[4] == "Aucune matrice en place."
+    s = a["suivi"]
+    assert s[0] == "" and "Ajout en cours" in s[1] and "vm-ajout-cours" in s[1] and "fait</b> en 42 s" in s[1] and "en cours…" in s[1] and "lecture &lt;des&gt; flux" in s[1]
+    assert "non lancée</b>" in s[1] and "geopandas" in s[1] and "en attente" in s[1] and "Laisser ouvertes cette page et la fenêtre du lanceur" in s[1]
+    assert 'class="vm-note"' in s[2] and "terminé" in s[2] and "(matrice de référence)" in s[2] and "mise de côté" in s[2] and "Laisser ouvertes" not in s[2]
+    assert 'class="vm-alerte"' in s[3] and "fichier refusé" in s[3] and "ÉCHEC</b>" in s[3] and "colonne illisible" in s[3] and 'class="vm-alerte"' in s[4] and "calculs en échec" in s[4]
     coquille = (RACINE / "app" / "index.html").read_text(encoding="utf-8")                 # le fichier des clés n'est demandé que sur l'ordinateur de l'outil, avant emip.js
     assert '<script src="carte_cles.js"></script>' not in coquille and 'location.hostname' in coquille and coquille.index("carte_cles.js") < coquille.index('src="emip.js"')
-    assert k["pied"] == k["pieds"][0] and "aucune donnée de l'outil ne quitte cet ordinateur" in k["pieds"][0]
-    assert "partagé sur le réseau local" in k["pieds"][1] and "ne quitte cet ordinateur" not in k["pieds"][1]
-    assert "version en ligne, statique" in k["pieds"][2] and "ne quitte cet ordinateur" not in k["pieds"][2] and all("chargé depuis Internet" in p and "page préparée le" in p for p in k["pieds"])
     assert b["placer"]["calcule"] is False and b["placer"]["canevas"] is False and (b["placer"]["sousBoutons"] == [] or b["placer"]["note"].startswith("Analyse non calculée"))
     # Population : plus d'onglet à part ; c'est un sous-bouton de l'onglet Réseau, et l'ancienne adresse de l'onglet y conduit
     sp = b["sousPopulation"]
-    assert "Population" not in [o.rstrip("*") for o in sp["onglets"]] and "Réseau*" in sp["onglets"] and len(sp["onglets"]) == 10 and sp["identique"] is True
+    assert "Population" not in [o.rstrip("*") for o in sp["onglets"]] and "Routes et trajets*" in sp["onglets"] and len(sp["onglets"]) == 10 and sp["onglets"][-1] == "Méthodes" and sp["identique"] is True
+    # noms choisis par l'utilisateur le 21/12 pour les anciens onglets « Réseau » et « Hubs » ; les textes qui citent ces onglets suivent
+    assert sp["onglets"][:4] == ["Vue d'ensemble", "Routes et trajets*", "Mobilité", "Zones carrefours"] and not any(x.startswith(("Réseau", "Hubs")) for x in sp["onglets"])     # * : onglet ouvert
+    assert "Onglet « Routes et trajets », sous-bouton « Population »" in b["methodes"]["textes"][1] and "Ouvrir Routes et trajets<" in b["methodes"]["textes"][1]
+    assert "Onglet « Zones carrefours », sous-bouton « Zones carrefours »" in b["methodes"]["textes"][6] and "Ouvrir Zones carrefours<" in b["methodes"]["textes"][6]
+    assert not any("Onglet Réseau" in x or "Onglet Hubs" in x or "Ouvrir Réseau" in x or "Ouvrir Hubs" in x for x in b["methodes"]["textes"])
     assert sp["boutons"][0] == "Réseau et flux par tronçon" and sp["boutons"][-1] == "Population*" and sp["boutonsReseau"][0] == "Réseau et flux par tronçon*" and sp["boutonsReseau"][-1] == "Population"
     assert sp["chiffres"] and sp["carte"] and sp["reseauIntact"]
     pop = b["population"]["province"]                                        # les chiffres de l'entité à côté de sa carte, un seul tableau à la fois, aucune répartition par sexe supposée
@@ -305,11 +372,37 @@ def test_page_rendue_sans_defaut(tmp_path):
     # et les onglets non calculés gardent leur tableau « État des modules concernés »
     apercu = b["textes"]["apercu"]
     assert b["modulesApercu"] is False and "État des modules" not in apercu and "<table" not in apercu
-    assert "Alertes notifiées par semaine" in apercu and "Cas confirmés par semaine" in apercu and "Carte de synthèse" in apercu and "Seules des valeurs calculées" in apercu
+    assert "Alertes notifiées par semaine" in apercu and "Cas confirmés par semaine" in apercu and "Carte de synthèse" in apercu and "Seules des valeurs calculées" not in apercu and b["noteApercu"] is False
     assert all("État des modules concernés" in b["textes"][onglet] for onglet in ("reseau", "hubs", "risque"))
     assert "Contrôle non lancé" in b["textes"]["population"] and "non disponible" in b["textes"]["population"]        # zone sans population : grisée, pas à zéro
-    assert "Classification non reconnue" not in b["textes"]["epidemio"]
+    # onglet Épidémiologie retiré (demande du 21/12) : ni onglet, ni mention dans les autres onglets ; l'ancienne adresse conduit à la Vue d'ensemble ; la vue gardée se rend sans défaut
+    ep = b["epidemio"]
+    assert ep["onglet"] is False and ep["adresseVersApercu"] is True and ep["ouvert"] == "Vue d'ensemble" and ep["cite"] == 0 and ep["defaut"] is False
+    assert sp["onglets"] == ["Vue d'ensemble", "Routes et trajets*", "Mobilité", "Zones carrefours", "Points de contrôle", "Risque", "Surveillance", "Suivi", "Données", "Méthodes"]
+    assert b["textes"]["epidemio"] == b["textes"]["apercu"] and "Cas confirmés par semaine" in ep["texte"] and "Classification non reconnue" not in ep["texte"]
+    assert b["methodes"]["ouvrir"][7] == ["apercu", "suivi", "donnees"]
     assert b["points"] == [["Poste A", "Bunia", "Ituri"], ["Poste B", None, None], ["Poste C", "Beni", "Nord-Kivu"], ["Poste D", None, None]]
+    # onglet Méthodes (demande du 20/12) : dernier onglet, une méthode à la fois, aucun filtre, aucun réglage supposé
+    m = b["methodes"]
+    assert m["ids"] == ["principes", "population", "reseau", "mobilite", "flux", "distances", "carrefours", "epidemio", "risque", "points", "emplacements"]
+    assert m["menu"][0] == "Principes communs*" and len(m["menu"]) == 11 and m["inconnue"] == "Principes communs*" and m["filtres"] == ""
+    assert m["unSeul"] and m["sansFiltre"] and m["export"] and m["statutsInconnus"] == [] and all(m["titres"])
+    for blocs in m["blocs"][1:]:                                                       # chaque méthode : données, calcul, réglages, limites, commande
+        assert blocs[0] == "Données utilisées" and "Réglages et conventions" in blocs and "Limites" in blocs and blocs[-1] == "Pour refaire le calcul"
+    assert "Pour refaire le calcul" not in m["blocs"][0] and "Confidentialité" in m["blocs"][0] and "Ce que l'outil ne calcule pas encore" in m["blocs"][0]
+    assert all(o in m["onglets"] for ouvrir in m["ouvrir"] for o in ouvrir) and m["ouvrir"][0] == [] and all(m["ouvrir"][1:])
+    import importlib
+    for commandes in m["commandes"]:                                                   # chaque commande citée est un module du projet
+        for c in commandes:
+            assert c.startswith("python -m src.") and importlib.util.find_spec(c.split()[-1]) is not None
+    regl = {r[0]: r for reglages in m["reglages"] for r in reglages}
+    # projet d'essai : ni réseau, ni risque, ni zones carrefours calculés → le réglage est dit non disponible, jamais remplacé par une valeur supposée
+    for nom in ("Distance maximale de rattachement d'un village", "Poids de l'indice combiné", "Fenêtre", "Amortissement du PageRank", "Part du flux publié portée sur le réseau"):
+        assert regl[nom][1] is None
+    textes = dict(zip(m["ids"], m["textes"]))
+    assert "non disponible : module non lancé" in textes["risque"] and "non disponible : module non lancé" in textes["reseau"]
+    assert "5 000" not in textes["reseau"] and "0,85" not in textes["carrefours"]
+    assert regl["Définition du cas"][2] == "aconfirmer" and "jamais remplacée par zéro" in textes["mobilite"] and "Aucun centroïde" in textes["principes"]
     c = b["comparaison"]                                                                            # 10 semaines complètes : 4 dernières contre 4 précédentes
     assert c["periodes"] == ["2026-10-19", "2026-11-15", "2026-11-16", "2026-12-13"]
     ituri = next(l for l in c["lignes"] if l[0] == "Ituri")
@@ -320,5 +413,5 @@ def test_page_rendue_sans_defaut(tmp_path):
 def test_page_sans_cas_quand_la_classification_est_illisible(tmp_path):
     b = _rendu(tmp_path, classification_lue=False, controle=True)
     assert b["defauts"] == [] and b["total"]["cases"] == 0
-    assert "Classification non reconnue" in b["textes"]["epidemio"] and "Cas confirmés non disponibles" in b["textes"]["apercu"]
+    assert "Classification non reconnue" in b["epidemio"]["texte"] and "Cas confirmés non disponibles" in b["textes"]["apercu"]
     assert "1 zone(s) à vérifier" in b["textes"]["population"] and "règle d'essai" in b["textes"]["population"]

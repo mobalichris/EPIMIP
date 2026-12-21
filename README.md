@@ -75,7 +75,14 @@ seul, aucun chiffre), `--sortie CHEMIN` (autre dossier). `python scripts/control
 
 Lien à partager : une fois GitHub Pages activé dans les réglages du dépôt (branche `main`, dossier racine), la version statique
 s'ouvre à `https://<compte>.github.io/<dépôt>/` ; le fichier `index.html` de la racine conduit à `app/index.html`. La page en
-ligne dit dans son pied de page qu'elle est statique et donne la date de préparation de ses chiffres.
+ligne donne la date de ses données dans l'en-tête. L'ancien pied de page (date de préparation, lieu de l'outil, sources) et la note de bas de l'onglet
+Vue d'ensemble ont été retirés le 21/12/2026 à la demande de l'utilisateur.
+
+Bas de page (demande du 21/12/2026) : sous chaque onglet, un bloc institutionnel sur le modèle de celui d'E-Mapping DRC — sceau, nom de l'outil, « Système de
+gestion de l'incident MVE 17 », devise, « Développé par … │ équipe … », unité, institutions, barre tricolore, puis adresse de contact, licence et version. Tous ses
+textes sont dans `config/settings.yaml`, bloc `interface.footer` (noms, équipe, contacts, licence, version) : on les change là, puis
+`python -m src.monitoring.dashboard_export`. Sans ce bloc, la page n'a pas de bas de page ; une adresse ou un lien mal formés ne sont pas écrits. Le sceau est celui de
+l'en-tête. La mention de licence est un choix de l'utilisateur ; le texte de la licence n'est pas dans le projet (pas de fichier `LICENSE`).
 
 Ce qui part (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `Ouvrir EMIP.command`,
 `Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`, le sceau de
@@ -135,6 +142,30 @@ L'interface est une page locale, sans paquet à installer. Deux façons de l'ouv
   (OpenStreetMap refuse les pages ouvertes directement depuis un fichier). Les boutons « OpenStreetMap » et « Google » y restent
   cliquables : ils affichent alors pourquoi le fond ne peut pas venir et quoi faire.
 
+Ajouter des données depuis l'outil (onglet Données, outil ouvert sur cet ordinateur par le lanceur) : deux emplacements,
+« Épidémiologie » (la liste linéaire, en CSV, avec la date de son export ; la liste linéaire des points de contrôle, en
+classeur Excel) et « Mobilité » (une matrice Flowminder, en CSV, ajoutée aux autres ou prise comme matrice de référence).
+Un bouton « Choisir un fichier », puis « Ajouter et recalculer » : le lanceur range le fichier dans `data/raw`, relance les
+calculs concernés et la page se recharge avec les nouveaux chiffres. À savoir :
+
+- le fichier ne quitte pas l'ordinateur : il passe du navigateur au lanceur (127.0.0.1). Les emplacements n'existent ni dans la
+  version en ligne ni pour un autre appareil en mode partage, et le lanceur refuse toute demande d'ajout venue d'ailleurs ;
+- rien n'est supprimé ni écrasé : une liste linéaire est rangée sous `LINELIST_<date de l'export>.csv` à côté des précédentes
+  (l'import prend la plus récente) ; le classeur des points va dans `data/raw/surveillance`, que l'import lit avant `data/` ;
+  une matrice du même nom qu'une ancienne la remplace, l'ancienne étant déplacée dans `data/raw/mobility/remplaces` ;
+- le fichier est contrôlé avant d'être rangé (type, colonnes ou nom attendus). Si son import échoue ensuite, il est écarté
+  dans `data/raw/ecartes` et les calculs sont relancés sur les données précédentes ; si un calcul dérivé échoue, la page est
+  mise à jour et le dit ;
+- calculs relancés — liste linéaire : import des alertes, indices de risque, emplacements selon le risque ; points de
+  contrôle : import des points ; matrice ajoutée : lecture des matrices, zones carrefours ; matrice de référence : en plus,
+  flux portés sur le réseau (une vingtaine de minutes, demande SciPy), indices de risque, emplacements proposés. Puis, dans
+  tous les cas, l'inventaire des fichiers (si GeoPandas est là) et la préparation de la page ;
+- les calculs tournent avec le Python qui a ouvert l'outil : il lui faut pandas et PyYAML (openpyxl pour le classeur). Les
+  lanceurs `.command` prennent d'abord le Python du projet ; sinon, dans le terminal de PyCharm : `python scripts/serveur_local.py` ;
+- chaque ajout est noté dans `logs/ajouts.log` (nom, taille, empreinte, étapes), sans aucun contenu de fichier. Laisser la
+  fenêtre du lanceur ouverte jusqu'à la fin des calculs. Après un ajout, la version en ligne ne change que par
+  `python scripts/preparer_depot.py` puis `git push`.
+
 Partager l'outil avec des collègues **du même réseau** (le Wi-Fi ou le câble du bureau) : un double-clic sur `Partager EMIP.command`
 (ou `python3 scripts/serveur_local.py --partage`). La fenêtre du Terminal affiche le lien à leur donner, de la forme
 `http://192.168.x.x:8765/index.html?acces=…` : ils l'ouvrent dans leur navigateur, sans rien installer, et voient l'outil avec ses
@@ -188,10 +219,24 @@ les textes de l'en-tête se règlent dans `config/settings.yaml` (`interface.hea
 (`app/assets/embleme.png`, repris du tableau de bord MVE 17), puis trois lignes : le surtitre, le nom du système et le nom de
 l'outil (dans le titre du réglage, « : » sépare ces deux dernières lignes), puis le sous-titre et la date des données.
 
-Onglets : Vue d'ensemble, Réseau (avec le sous-bouton Population), Mobilité, Hubs, Épidémiologie, Points de contrôle, Risque, Surveillance, Suivi, Données.
+Onglets : Vue d'ensemble, Routes et trajets (avec le sous-bouton Population), Mobilité, Zones carrefours, Points de contrôle, Risque, Surveillance, Suivi, Données, Méthodes.
+L'onglet Épidémiologie a été retiré de la ligne d'onglets le 21/12/2026, à la demande de l'utilisateur : sa vue (répartition par zone de santé, zones les plus
+touchées, tableau par zone, cas par aire de santé) n'est plus affichée ; l'ancienne adresse `#epidemio` conduit à la Vue d'ensemble. La fonction `epidemio` reste dans
+`app/emip.js`, vérifiée par les tests, pour être replacée si l'utilisateur le demande. Les alertes et les cas par semaine restent dans la Vue d'ensemble.
+« Routes et trajets » et « Zones carrefours » sont les noms choisis par l'utilisateur le 21/12/2026 pour les onglets appelés jusque-là « Réseau » et « Hubs »
+(ce README les nomme encore ainsi plus bas). Seul le nom affiché change (`TABS` dans `app/emip.js`) : les clés `reseau` et `hubs`, les adresses `#reseau` et `#hubs`
+et les sous-boutons sont inchangés ; les textes de la page qui citent un onglet lisent son nom dans `TABS` (`nomOnglet`).
 Chaque onglet lit les résultats produits par les modules ; un indicateur dont le module n'a pas encore tourné est
 marqué « non calculé », aucune valeur n'est affichée à sa place. Les filtres (province, zone de santé, période)
 sont communs aux onglets, et chaque tableau s'exporte en CSV.
+
+Méthodes (dernier onglet, demande du 20/12/2026) : chaque méthode utilisée par l'outil, une à la fois, choisie dans le sommaire de
+gauche — principes communs, population, réseau et temps de trajet, mobilité observée, flux sur les routes, distances entre zones,
+zones carrefours, alertes et cas, risque, points de contrôle, emplacements proposés. Pour chacune : ce qu'elle mesure, les données
+utilisées, le calcul pas à pas, les réglages avec leur statut (décision de l'utilisateur, convention, par défaut à confirmer…), les
+limites, où la voir dans l'outil et la commande du module. Les valeurs des réglages sont lues dans les résultats (`emip_data.js`) ;
+si un module n'a pas tourné, son réglage est annoncé « non disponible : module non lancé ». Les filtres (province, zone, fond de
+carte) n'ont pas d'effet sur cet onglet et n'y sont pas affichés. Le texte est dans `app/emip.js` (`metListe`).
 
 Population (sous-bouton de l'onglet Réseau depuis le 18/12/2026, à côté de « Réseau et flux par tronçon » et « Départ et arrivée ») : la carte de l'entité choisie et, à côté, ses chiffres (population, hommes, femmes, densité…) ; un seul
 détail à la fois sous la carte. La population par sexe apparaît après `python -m src.ingestion.download_sources --only population`
@@ -253,6 +298,6 @@ La page ne contient que des comptes par zone, par aire et par semaine : la liste
 `data/raw`, et aucun nom, téléphone ni adresse n'est écrit dans `app/data/emip_data.js`.
 
 Fichiers : `app/index.html`, `app/emip.css`, `app/emip.js`, `app/carte_cles.js` (clé Google, facultative), `app/lib/d3.min.js` (D3 7.9, copie locale),
-`Ouvrir EMIP.command`, `Partager EMIP.command` et `scripts/serveur_local.py` (ouverture de la page sur une adresse de cet ordinateur, partage sur son réseau),
+`Ouvrir EMIP.command`, `Partager EMIP.command` et `scripts/serveur_local.py` (ouverture de la page sur une adresse de cet ordinateur, partage sur son réseau), `scripts/ajout_donnees.py` (ajout de données depuis la page),
 `src/monitoring/dashboard_data.py` (lecture des résultats), `src/monitoring/dashboard_export.py` (préparation
 des données), `src/utils/gpkg_light.py` (lecture des limites et des points sans bibliothèque géospatiale).

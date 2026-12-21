@@ -38,6 +38,22 @@ interface:
     subtitle: "Mobilité humaine, connectivité spatiale et surveillance épidémiologique dans huit provinces"
     # Dans le titre, « : » sépare les deux lignes affichées sous le surtitre (nom du système, puis nom de l'outil).
     logo: app/assets/embleme.png      # sceau affiché à gauche du titre ; sans fichier, l'en-tête s'affiche sans image
+  # Bas de page affiché sous chaque onglet (demande de l'utilisateur du 21/12/2026, sur le modèle du bas de page
+  # d'E-Mapping DRC). Tout ce qui s'affiche vient d'ici : modifier une ligne change le texte, retirer une ligne la
+  # retire, retirer le bloc `footer` retire le bas de page. Le sceau est celui de l'en-tête (`header.logo`).
+  footer:
+    name: "Epidemic Mobility Intelligence Platform"
+    system: "Système de gestion de l'incident MVE 17"
+    motto: "Coordonner. Suivre. Évaluer. Agir."
+    developers: "Christian Ibolobolo, Adelard Lufungula et al."      # après « Développé par »
+    team: "équipe UMIE - INRB & Cellule d'analyse Opérationnelle"
+    unit: "Unité de Modélisation et Intelligence Épidémique"
+    institutions: "Task Force Présidentielle Ebola 17 · Ministère de la Santé Publique, Hygiène et Prévoyance Sociale"
+    contacts:                                                         # adresses de contact, une par ligne
+      - "christianibolobolomobali@gmail.com"
+    licence: "Logiciel libre sous licence GNU AGPL v3"
+    licence_url: "https://www.gnu.org/licenses/agpl-3.0.html"
+    version: "v1.8"                                                   # écrit après le nom de l'outil, en fin de dernière ligne
 
 privacy:
   # Cahier des charges, §9.5. Dans les rapports tirés des données

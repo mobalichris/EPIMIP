@@ -14,7 +14,11 @@ Utilisation : double-clic sur « Ouvrir EMIP.command » à la racine du projet, 
 Partage avec des collègues du même réseau (Wi-Fi ou câble) : double-clic sur « Partager EMIP.command », ou
     python3 scripts/serveur_local.py --partage                 (affiche le lien à leur donner)
     python3 scripts/serveur_local.py --partage --nouveau-code  (change le code : l'ancien lien ne marche plus)
-Le serveur écoute alors aussi le réseau de l'ordinateur. Un autre appareil n'entre qu'avec le code contenu dans le lien
+Ajout de données depuis la page (onglet Données, sur cet ordinateur seulement) : le fichier choisi passe du navigateur à ce
+lanceur, qui le range dans data/raw et relance les calculs concernés (scripts/ajout_donnees.py). Les demandes venues d'un autre
+appareil, d'un autre site ou d'une autre adresse que celle de l'outil sont refusées.
+
+Partage : le serveur écoute alors aussi le réseau de l'ordinateur. Un autre appareil n'entre qu'avec le code contenu dans le lien
 (gardé dans logs/partage_acces.txt, qui ne quitte pas cet ordinateur) ; sans lui, il reçoit « Accès réservé ». Ce code
 écarte les curieux du réseau, ce n'est pas une protection forte : la liaison n'est pas chiffrée. Les autres appareils ne
 reçoivent jamais la clé Google de app/carte_cles.js. Le lien ne marche que sur le même réseau, tant que la fenêtre reste
@@ -31,6 +35,7 @@ import functools
 import hmac
 import http.cookies
 import http.server
+import json
 import re
 import secrets
 import socket
@@ -76,6 +81,7 @@ class SansCache(http.server.SimpleHTTPRequestHandler):
     code = None                                 # code d'accès du mode partage ; None : pas de partage (le serveur n'écoute que 127.0.0.1)
     locaux = LOCAUX
     vus = None                                  # adresses déjà annoncées dans la fenêtre (mode partage)
+    atelier = None                              # ajout de données depuis la page (scripts/ajout_donnees.py) ; None : non proposé
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
@@ -124,10 +130,64 @@ class SansCache(http.server.SimpleHTTPRequestHandler):
         self.annoncer("Accès refusé (lien sans le code)")
         return True
 
+    # ---- ajout de données : réservé à la page de l'outil ouverte sur cet ordinateur
+    def json(self, statut: int, contenu: dict) -> None:
+        self.envoyer(statut, "application/json; charset=utf-8", json.dumps(contenu, ensure_ascii=False).encode("utf-8"))
+
+    def chez_soi(self, ecriture: bool = False) -> bool:
+        """Vrai si la demande vient de la page de l'outil sur cet ordinateur : ni autre appareil, ni autre site, ni autre nom d'hôte."""
+        port = self.server.server_address[1]
+        if self.atelier is None or self.client_address[0] not in LOCAUX or self.client_address[0] not in self.locaux:
+            return False
+        if self.headers.get("Host", "") not in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"):       # un autre nom pointé vers cet ordinateur est refusé
+            return False
+        origine = self.headers.get("Origin")
+        if origine is not None and origine not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}", f"http://[::1]:{port}"):
+            return False
+        return not ecriture or self.headers.get("X-EMIP-Ajout") == "1"      # en-tête qu'un autre site ne peut pas poser
+
+    def do_POST(self):
+        if self.arrete():
+            return
+        chemin, _, requete = self.path.partition("?")
+        if chemin != "/api/ajouter" or not self.chez_soi(ecriture=True):
+            self.send_error(404)
+            return
+        champs = {k: v[0] for k, v in urllib.parse.parse_qs(requete).items()}
+        try:
+            longueur = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            longueur = 0
+        lu = [0]
+
+        class Flux:                               # compte ce qui est lu, pour vider le reste de l'envoi en cas de refus
+            def read(_, n):
+                bloc = self.rfile.read(n)
+                lu[0] += len(bloc)
+                return bloc
+        try:
+            travail = self.atelier.recevoir(champs.get("emplacement", ""), champs.get("nom", ""), Flux(), longueur, champs)
+            self.json(200, {"ok": True, "travail": travail})
+        except Exception as erreur:
+            reste = max(0, longueur - lu[0])
+            while reste > 0:                      # le navigateur finit son envoi avant de lire la réponse
+                bloc = self.rfile.read(min(1 << 20, reste))
+                if not bloc:
+                    break
+                reste -= len(bloc)
+            refus = type(erreur).__name__ == "Refus"
+            self.json(400 if refus else 500, {"ok": False, "message": str(erreur) if refus else f"Erreur du lanceur : {type(erreur).__name__} : {erreur}"})
+
     def do_GET(self):
         if self.arrete():
             return
         chemin, _, requete = self.path.partition("?")
+        if chemin == "/api/etat":
+            if not self.chez_soi():
+                self.send_error(404)
+            else:
+                self.json(200, self.atelier.etat())
+            return
         if chemin == "/emip_local.gif":             # « est-ce bien ce dossier que vous servez ? » : oui (image d'un pixel) ou non (404)
             if requete == "d=" + cle_dossier(self.directory):
                 self.envoyer(200, "image/gif", PIXEL, (("X-EMIP-Partage", "oui" if self.code is not None else "non"),))
@@ -164,11 +224,12 @@ def _occupe(port: int) -> bool:
         return False
 
 
-def demarrer(dossier: Path, ports=PORTS, partage: bool = False, code: str | None = None, locaux=LOCAUX) -> http.server.ThreadingHTTPServer:
+def demarrer(dossier: Path, ports=PORTS, partage: bool = False, code: str | None = None, locaux=LOCAUX, atelier=None) -> http.server.ThreadingHTTPServer:
     """Serveur sur le premier port libre de la liste : lié à 127.0.0.1, ou à tout le réseau de l'ordinateur en mode partage (code obligatoire)."""
     if partage and not code:
         raise ValueError("le partage demande un code d'accès")
-    classe = type("Partage", (SansCache,), {"code": code, "locaux": tuple(locaux), "vus": set()}) if partage else SansCache
+    classe = (type("Partage", (SansCache,), {"code": code, "locaux": tuple(locaux), "vus": set(), "atelier": atelier}) if partage
+              else type("Local", (SansCache,), {"atelier": atelier}))
     derniere = None
     for port in ports:
         if partage and _occupe(port):           # une autre fenêtre tient ce port sur 127.0.0.1 : ne pas se poser par-dessus
@@ -283,13 +344,21 @@ def main(argv=None, racine=None) -> int:
         if not choix.no_open:
             webbrowser.open(deja[0])
         return 0
+    try:                                          # l'ajout de données depuis la page : proposé si le module est là
+        try:
+            from scripts.ajout_donnees import Atelier
+        except ImportError:
+            from ajout_donnees import Atelier     # lancé par « python scripts/serveur_local.py » : le dossier scripts/ est le premier cherché
+        atelier = Atelier(racine)
+    except Exception:
+        atelier = None
     if choix.partage:
         code = code_acces(racine / "logs", choix.nouveau_code)
-        serveur = demarrer(app, partage=True, code=code)
+        serveur = demarrer(app, partage=True, code=code, atelier=atelier)
         adresse = f"http://127.0.0.1:{serveur.server_address[1]}/index.html"
         print(annonce_partage(lien_partage(adresse_reseau(), serveur.server_address[1], code), adresse), flush=True)
     else:
-        serveur = demarrer(app)
+        serveur = demarrer(app, atelier=atelier)
         adresse = f"http://127.0.0.1:{serveur.server_address[1]}/index.html"
         print(f"EMIP est ouvert à l'adresse {adresse}")
         print("Laisser cette fenêtre ouverte pendant l'utilisation ; la fermer (ou Ctrl+C) arrête l'outil.")

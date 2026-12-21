@@ -60,7 +60,7 @@ for (const z of zonesCarte) {
              {zone: z, resMesure: "fluxZone"}, {zone: z, aire: aire, resMesure: "flux"});
 }
 const bilan = {onglets: 0, defauts: [], textes: {}, cartes: {}};
-const ONGLETS = page.TABS.map((t) => t[0]).concat(["population"]);      // « population » : ancienne adresse, rendue comme le sous-bouton Population de l'onglet Réseau
+const ONGLETS = page.TABS.map((t) => t[0]).concat(["population", "epidemio"]);      // anciennes adresses : « population » est rendue comme le sous-bouton Population, « epidemio » (onglet retiré le 21/12) comme la Vue d'ensemble
 for (const onglet of ONGLETS) {
   for (const e of etats) {
     const r = page.rendre(D, Object.assign(page.etatInitial(), e, {tab: onglet}));
@@ -68,10 +68,12 @@ for (const onglet of ONGLETS) {
     for (const partie of ["entete", "onglets", "filtres", "page", "pied"]) {
       if (/\bNaN\b|undefined|\[object Object\]|Infinity/.test(r[partie])) bilan.defauts.push(onglet + "/" + partie + "/" + JSON.stringify(e));
     }
+    if (/page préparée le|ne quitte cet ordinateur|sources : GRID3/.test(r.entete + r.onglets + r.filtres + r.page + r.pied)) bilan.defauts.push(onglet + "/ancien pied de page/" + JSON.stringify(e));
     if (!Object.keys(e).length) bilan.textes[onglet] = r.page;
     if (!Object.keys(e).length && onglet === "apercu") {
       bilan.entete = r.entete;
       bilan.enteteLogo = page.rendre(Object.assign({}, D, {meta: Object.assign({}, D.meta, {logo: "assets/embleme.png"})}), page.etatInitial()).entete;   // avec l'emblème déposé
+      bilan.noteApercu = /Seules des valeurs calculées/.test(r.page);          // note de bas d'onglet retirée le 21/12 : doit rester absente
       bilan.modulesApercu = /État des modules/.test(r.page);                    // retiré de la Vue d'ensemble le 19/12 : doit rester absent
       page.tableModules(D, "modules"); bilan.csv = page.csv("modules").split("\n").length;      // l'export CSV, vérifié sur le tableau des modules construit à part
     }
@@ -293,12 +295,27 @@ bilan.dynamique = (() => {
           plan: [pm.point([10, 1]), pm.point([12, -1]), pm.point([11, 0])], fondSansCle: page.fondCourant({fond: "google"}), fondOsm: page.fondCourant({fond: "osm"}), fondInconnu: page.fondCourant({fond: "autre"}),
           aideSans: aide({}), aideGoogle: aide({fondAide: "google"}), aideFichier: aide({fondAide: "fichier"}), aideDonnees: page.rendre(D, Object.assign(page.etatInitial(), {tab: "donnees", fondAide: "fichier"})).page.indexOf("vm-aide") >= 0,
           empreintes: ["", "a", "foobar"].map(page.empreinte), dossiers: ["/Users/x/EMIP app", "/Users/x/EMIP app/", "/C:/Users/Élodie/EMIP app/", "C:\\Users\\Élodie\\EMIP app", "/Users/X/emip APP"].map(page.cleDossier), sondes: page.SONDES,
-          pied: page.rendre(D, page.etatInitial()).pied,
+          pied: Object.keys(page.rendre(D, page.etatInitial())).sort(),
           lieux: [null, {protocol: "file:", hostname: ""}, {protocol: "http:", hostname: "127.0.0.1"}, {protocol: "http:", hostname: "localhost"}, {protocol: "http:", hostname: "192.168.1.20"},
                   {protocol: "http:", hostname: "10.0.0.7"}, {protocol: "http:", hostname: "172.20.3.4"}, {protocol: "http:", hostname: "172.40.3.4"}, {protocol: "http:", hostname: "macbook-pro.local"},
-                  {protocol: "https:", hostname: "mobalichris.github.io"}].map((l) => page.lieuPage(l)),
-          pieds: ["local", "reseau", "ligne"].map((l) => page.pied(D, l))};
+                  {protocol: "https:", hostname: "mobalichris.github.io"}].map((l) => page.lieuPage(l))};
 })();
+// ajout de données : les deux emplacements de l'onglet Données (outil ouvert sur cet ordinateur seulement)
+bilan.ajouts = {
+  local: page.ajouts("local"), ligne: page.ajouts("ligne"), reseau: page.ajouts("reseau"),
+  dansDonnees: page.rendre(D, Object.assign(page.etatInitial(), {tab: "donnees"})).page.indexOf('<section class="vm-card" id="ajouts">') === 0,
+  enPlace: [
+    {cle: "linelist", actuel: {nom: "LINELIST_16122026.csv", date: "2026-12-16", taille: 69000000, dossier: "data/raw/epidemiological"}}, {cle: "linelist", actuel: null},
+    {cle: "alertes_points", actuel: {nom: "LISTE <b> POE.xlsx", taille: 154428, dossier: "data"}},
+    {cle: "flowminder", matrices: [{nom: "flowminder__inflow__static.matrix.csv", sens: "inflow", mois: null, reference: false}, {nom: "flowminder__outflow_202604__static.matrix (1).csv", sens: "outflow", mois: "2026-04", reference: true}]},
+    {cle: "flowminder", matrices: []}].map((e) => page.ajoutEnPlace(e)),
+  suivi: [null,
+    {statut: "en_cours", libelle: "Liste linéaire (linelist)", fichier: "LINELIST_19122026.csv", message: "Indices de risque…", notes: [], etapes: [
+      {cle: "alerts_import", libelle: "Import de la liste linéaire", statut: "faite", duree: 41.6, message: ""}, {cle: "risk_index", libelle: "Indices de risque", statut: "en_cours", duree: null, message: "lecture <des> flux"},
+      {cle: "inventaire", libelle: "Inventaire des fichiers fournis", statut: "sautee", duree: null, message: "bibliothèque absente de ce Python : geopandas"}, {cle: "dashboard_export", libelle: "Mise à jour de la page", statut: "attente", duree: null, message: ""}]},
+    {statut: "termine", libelle: "Matrice Flowminder", fichier: "flowminder__outflow_202611__static.matrix.csv", reference: true, message: "Fichier ajouté, calculs refaits, page mise à jour.", notes: ["L'ancienne matrice du même nom est mise de côté."], etapes: []},
+    {statut: "refuse", libelle: "Liste linéaire (linelist)", fichier: "LINELIST_19122026.csv", message: "Le fichier n'a pas pu être importé.", notes: [], etapes: [{cle: "alerts_import", libelle: "Import de la liste linéaire", statut: "echec", duree: 2, message: "ValueError : colonne illisible"}]},
+    {statut: "reserve", libelle: "Liste linéaire (linelist)", fichier: "x.csv", message: "Calculs en échec.", notes: [], etapes: []}].map((t) => page.ajoutSuivi(t))};
 // risque : « Où placer les points de contrôle », carte à couches cochables et tableau des emplacements pesés par les cas récents
 bilan.placer = (() => {
   const vue = (plus) => page.rendre(D, Object.assign(page.etatInitial(), {tab: "risque", risVue: "placer"}, plus || {})).page, h = vue(), c = page.epiContexte(D, page.etatInitial());
@@ -336,6 +353,44 @@ bilan.sousPopulation = (() => {
   const boutons = (h) => [...h.matchAll(/data-etat="resMode" data-valeur="([a-z]+)" aria-pressed="(true|false)">([^<]*)</g)].map((m) => m[3] + (m[2] === "true" ? "*" : ""));
   return {onglets: [...ancien.onglets.matchAll(/data-tab="([a-z]+)" aria-selected="(true|false)">([^<]*)</g)].map((m) => m[3] + (m[2] === "true" ? "*" : "")), identique: ancien.page === sous.page && ancien.onglets === sous.onglets,
           boutons: boutons(sous.page), boutonsReseau: boutons(reseau.page), chiffres: sous.page.indexOf("Chiffres — ") >= 0, carte: sous.page.indexOf("Carte — ") >= 0, reseauIntact: reseau.page.indexOf("Chiffres — ") < 0};
+})();
+// onglet Méthodes : une méthode à la fois, choisie dans le sommaire ; aucun filtre ; les réglages viennent des résultats (D)
+bilan.methodes = (() => {
+  const liste = page.metListe(D), rendu = (plus) => page.rendre(D, Object.assign(page.etatInitial(), {tab: "methodes"}, plus || {}));
+  const defaut = rendu(), menu = (h) => [...h.matchAll(/data-etat="metVue" data-valeur="([a-z]+)" aria-pressed="(true|false)"><span class="vm-met-n">[^<]*<\/span>([^<]*)</g)].map((m) => m[3] + (m[2] === "true" ? "*" : ""));
+  const pages = liste.map((m) => rendu({metVue: m.id, province: D.meta.provinces[0], fond: "osm", fondAide: "google"}));
+  return {ids: liste.map((m) => m.id), menu: menu(defaut.page), filtres: defaut.filtres, inconnue: menu(rendu({metVue: "inconnue"}).page)[0],
+          titres: pages.map((r) => (/<section class="vm-card vm-met-tete"><h2>([^<]*)</.exec(r.page) || [])[1] || null),
+          blocs: pages.map((r) => [...r.page.matchAll(/<section class="vm-card"><h2>([^<]*)</g)].map((m) => m[1])),
+          unSeul: pages.every((r) => r.page.split('class="vm-card vm-met-tete"').length === 2), sansFiltre: pages.every((r) => r.filtres === "" && r.page.indexOf("vm-aide") < 0),
+          reglages: liste.map((m) => [].concat(...m.blocs.filter((b) => b[1] === "reglages").map((b) => b[2]))),
+          statutsInconnus: [...new Set([].concat(...pages.map((r) => [...r.page.matchAll(/class="vm-met-s vm-met-s-([a-z]+)">([^<]*)</g)].filter((m) => !page.metStatuts[m[1]] || page.metStatuts[m[1]] !== m[2].replace(/&[a-z]+;/g, "'")).map((m) => m[1]))))],
+          ouvrir: pages.map((r) => [...r.page.matchAll(/class="vm-btn" data-tab="([a-z]+)">/g)].map((m) => m[1])), onglets: page.TABS.map((t) => t[0]),
+          commandes: liste.map((m) => m.commandes), textes: pages.map((r) => r.page), export: pages.every((r) => r.page.indexOf("data-export") < 0)};
+})();
+// bas de page institutionnel (demande du 21/12) : le même sous chaque onglet, tout entier tiré de meta.footer ; sans ce bloc, rien
+bilan.bas = (() => {
+  const essai = {name: "Outil d'essai", system: "Système d'essai", motto: "Un. Deux.", developers: "Fictif Alpha, Fictif Bêta et al.", team: "équipe <d'essai> & Cie", unit: "Unité d'essai",
+                 institutions: "Institution A · Institution B", contacts: ["essai@exemple.org", "autre@exemple.org"], licence: "Licence d'essai", licence_url: "https://exemple.org/licence", version: "v9.9"};
+  const avec = (plus, logo) => page.pied(Object.assign({}, D, {meta: Object.assign({}, D.meta, {footer: Object.assign({}, essai, plus), logo: logo === undefined ? "assets/embleme.png" : logo})}));
+  const texte = (h) => h.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+  const parOnglet = page.TABS.map((t) => page.rendre(D, Object.assign(page.etatInitial(), {tab: t[0], province: D.meta.provinces[0]})).pied);
+  const complet = avec({});
+  return {reel: parOnglet[0], reelTexte: texte(parOnglet[0]), memePartout: parOnglet.every((x) => x === parOnglet[0]), meta: (D.meta || {}).footer || null,
+          sansBloc: page.pied(Object.assign({}, D, {meta: Object.assign({}, D.meta, {footer: null})})), sansNom: avec({name: ""}),
+          texte: texte(complet), sceau: /<img class="vm-bas-logo" src="assets\/embleme\.png" alt="Sceau de la Présidence de la République">/.test(complet), sansSceau: avec({}, null).indexOf("<img") < 0,
+          liens: [...complet.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]), echappe: complet.indexOf("équipe &lt;d'essai&gt; &amp; Cie") >= 0 && complet.indexOf("<d'essai>") < 0,
+          sansOptions: texte(avec({motto: null, team: null, unit: null, institutions: null, contacts: [], licence: null, licence_url: null, version: null})),
+          licenceSansLien: avec({licence_url: null}).indexOf("<span>Licence d'essai</span>") >= 0};
+})();
+// onglet Épidémiologie retiré de la ligne d'onglets (demande du 21/12) : plus d'onglet ; l'ancienne adresse conduit à la Vue d'ensemble ; la vue gardée reste rendue ici pour vérification
+bilan.epidemio = (() => {
+  const adresse = page.rendre(D, Object.assign(page.etatInitial(), {tab: "epidemio"})), apercu = page.rendre(D, page.etatInitial());
+  const texte = page.epidemio(D, page.etatInitial());
+  return {onglet: page.TABS.some((t) => t[0] === "epidemio" || t[1] === "Épidémiologie"), adresseVersApercu: adresse.page === apercu.page && adresse.onglets === apercu.onglets,
+          ouvert: (/aria-selected="true">([^<]*)</.exec(adresse.onglets) || [])[1] || null, texte, defaut: /\bNaN\b|undefined|\[object Object\]|Infinity/.test(texte),
+          cite: page.TABS.map((t) => page.rendre(D, Object.assign(page.etatInitial(), {tab: t[0]})).page).concat(page.metListe(D).map((m) => page.rendre(D, Object.assign(page.etatInitial(), {tab: "methodes", metVue: m.id})).page))
+                  .filter((h) => /onglets? Épidémiologie|Ouvrir Épidémiologie|data-tab="epidemio"/i.test(h)).length};
 })();
 bilan.points = page.pointsLocalises(D).map((p) => [p.nom, p.zsPos, p.provPos]);
 process.stdout.write(JSON.stringify(bilan));

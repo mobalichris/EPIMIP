@@ -372,8 +372,12 @@ def load_reference_tables(settings: Settings, aliases_file: str | None) -> tuple
     zones = pd.read_csv(national, dtype=str)
     zones["in_study_area"] = zones["in_study_area"].str.lower().eq("true")
     if (geo / "health_areas.gpkg").exists():
-        import pyogrio
-        aires = pyogrio.read_dataframe(geo / "health_areas.gpkg", read_geometry=False)
+        try:
+            import pyogrio
+            aires = pyogrio.read_dataframe(geo / "health_areas.gpkg", read_geometry=False)
+        except ImportError:                       # sans pyogrio : la table d'attributs est lue directement (un GeoPackage est une base SQLite)
+            from src.utils.gpkg_light import read_attributes
+            aires = pd.DataFrame(read_attributes(geo / "health_areas.gpkg"))
     else:
         raise AlertsImportError("health_areas.gpkg absent : lancer d'abord l'import géographique")
     chemin_alias = settings.root / "config" / aliases_file if aliases_file else None

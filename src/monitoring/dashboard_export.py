@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import webbrowser
 from pathlib import Path
@@ -29,6 +30,27 @@ from src.utils.config import ProvinceRegistry, Settings, load_provinces, load_se
 from src.utils.logging import get_logger
 from src.utils.metadata import now_iso
 from src.utils.text import normalize
+
+BAS_DE_PAGE_CHAMPS = ("name", "system", "motto", "developers", "team", "unit", "institutions", "licence", "licence_url", "version")
+ADRESSE = re.compile(r"[^@\s<>\"']+@[^@\s<>\"']+\.[A-Za-z]{2,}")
+LIEN = re.compile(r"https://[^\s<>\"']+")
+
+
+def bas_de_page(interface: dict | None) -> dict | None:
+    """Bloc institutionnel affiché sous chaque onglet (demande du 21/12/2026). Tout vient de `interface.footer` dans
+    config/settings.yaml : aucun texte, nom ou adresse n'est supposé ici, et sans ce bloc la page n'a pas de bas de page."""
+    bloc = (interface or {}).get("footer")
+    if not isinstance(bloc, dict):
+        return None
+    bas = {c: str(bloc[c]).strip() for c in BAS_DE_PAGE_CHAMPS if bloc.get(c) is not None and str(bloc[c]).strip()}
+    if not bas.get("name"):
+        return None
+    if "licence_url" in bas and not LIEN.fullmatch(bas["licence_url"]):          # un lien qui n'en est pas un n'est pas écrit dans la page
+        del bas["licence_url"]
+    contacts = bloc.get("contacts") or []
+    bas["contacts"] = [c.strip() for c in ([contacts] if isinstance(contacts, str) else contacts) if isinstance(c, str) and ADRESSE.fullmatch(c.strip())]
+    return bas
+
 
 EN_TETE = {
     "surtitle": "Task Force Présidentielle Ebola 17",
@@ -416,7 +438,7 @@ def build(settings: Settings, registry: ProvinceRegistry, geo="auto", points="au
         "meta": {"surtitle": entete["surtitle"], "title": entete["title"], "subtitle": entete["subtitle"],
                  "data_date": date_donnees, "data_date_fr": D.date_fr(date_donnees), "generated_at": now_iso(),
                  "logo": Path(entete["logo"]).relative_to("app").as_posix() if logo.exists() and entete["logo"].startswith("app/") else None,
-                 "provinces": actives},
+                 "footer": bas_de_page(settings.raw_config.get("interface")), "provinces": actives},
         "modules": D.module_status(t, len(matrices), points is not None and len(points) > 0).values.tolist(),
         "geo": _avec_ancres(geo, zone_anchors(root)), "population": None, "epi": None, "mobility": [], "points": points_table(points), "inventory": [],
     }

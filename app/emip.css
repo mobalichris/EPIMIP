@@ -17,6 +17,9 @@ h1,h2,h3{margin:0 0 6px;line-height:1.25}
 .vm-tab:hover{color:var(--blue)}
 .vm-tab:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .vm-tab[aria-selected="true"]{color:var(--blue);border-bottom-color:var(--blue)}
+/* noms d'onglets plus longs depuis le 21/12 (« Routes et trajets », « Zones carrefours ») : la ligne d'onglets reste sur une ligne sur un écran de portable */
+@media (max-width:1340px){.vm-tab{padding:14px 9px 11px}}
+@media (max-width:1200px){.vm-tab{font-size:14px}}
 .vm-filtres{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;padding:12px 16px 0}
 .vm-od{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;margin-bottom:10px}
 .vm-od .vm-choix{margin-bottom:0}
@@ -112,6 +115,25 @@ table.vm-t{border-collapse:collapse;width:100%;font-size:13.5px}
 .vm-t td.n,.vm-t th.n{text-align:right;font-variant-numeric:tabular-nums}
 .vm-t tr:last-child td{border-bottom:0}
 .vm-serre td,.vm-serre th{white-space:nowrap}
+.vm-ajout-lot{border-top:1px solid var(--line);padding:12px 0 10px;margin:0}
+.vm-ajout .vm-h3{margin-bottom:8px}
+.vm-ajout-t{font-weight:700}
+.vm-ajout-place{margin:4px 0 8px;font-size:13px}
+.vm-ajout-c{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.vm-ajout-c label{font-size:13px;color:var(--muted)}
+.vm-ajout-c input[type="date"]{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px}
+.vm-ajout-c input[type="file"]{font:inherit;font-size:13px;max-width:100%}
+.vm-ajout-ref{flex-basis:100%}
+.vm-ajout-c .vm-btn{margin:0;color:#fff;background:var(--blue);border-color:var(--blue)}
+.vm-ajout-c .vm-btn[disabled]{background:#f4f6f9;color:#9aa3b0;border-color:var(--line);cursor:not-allowed}
+.vm-ajout-suivi{margin-top:10px}
+.vm-ajout-suivi .vm-note,.vm-ajout-suivi .vm-alerte{margin:0}
+.vm-ajout-cours{border-left:4px solid var(--blue)}
+.vm-etapes{margin:8px 0 4px;padding-left:22px}
+.vm-etapes li{margin:2px 0}
+.vm-etape-attente,.vm-etape-sautee{color:var(--muted)}
+.vm-etape-echec b{color:var(--red)}
+.vm-etape-en_cours b{color:var(--blue)}
 .vm-btn{appearance:none;border:1px solid var(--line);background:#fff;border-radius:6px;font:inherit;font-size:13px;padding:5px 12px;cursor:pointer;color:var(--blue);margin-top:8px}
 .vm-btn:hover{border-color:var(--blue)}
 .vm-repli{padding:0}
@@ -124,11 +146,54 @@ table.vm-t{border-collapse:collapse;width:100%;font-size:13.5px}
 .vm-chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:rgba(31,78,158,.08);white-space:nowrap}
 .vm-chip-bad{background:rgba(193,39,45,.14);color:var(--red)}
 .vm-chip-off{background:#eceef2;color:var(--muted)}
-.vm-pied{padding:18px 16px 28px;font-size:12px;color:var(--muted)}
+.vm-pied{padding:18px 0 0;font-size:12px;color:var(--muted)}
+.vm-pied:empty{padding:18px 16px 28px}
+/* bas de page institutionnel (demande du 21/12/2026) : sceau, nom de l'outil, équipe, barre tricolore, contact et licence */
+.vm-bas{background:#fff;border-top:1px solid var(--line);padding:18px 16px 22px;text-align:center;color:var(--fg);line-height:1.45}
+.vm-bas-logo{height:56px;width:56px;object-fit:contain;display:block;margin:0 auto 4px}
+.vm-bas-nom{font-size:22px;font-weight:800;color:#2f66d0;line-height:1.2;letter-spacing:-.01em}
+.vm-bas-sys{font-size:14px;font-weight:700}
+.vm-bas-devise{font-size:13px;color:var(--muted)}
+.vm-bas-trait{border:0;border-top:1px solid var(--line);margin:10px auto;max-width:1160px}
+.vm-bas-dev{font-size:13.5px;font-weight:700}
+.vm-bas-noms{color:#2c4f8c}
+.vm-bas-sep{display:inline-block;margin:0 10px;font-weight:400;color:var(--fg)}
+.vm-bas-l{font-size:12.5px;color:var(--muted)}
+.vm-bas-bar{display:flex;width:180px;height:4px;margin:10px auto 8px;border-radius:2px;overflow:hidden}
+.vm-bas-bar span{flex:1}
+.vm-bas-bar span:nth-child(1){background:#1f6fe0}
+.vm-bas-bar span:nth-child(2){background:var(--red)}
+.vm-bas-bar span:nth-child(3){background:var(--yellow)}
+.vm-bas-fin{font-size:12px;color:var(--muted)}
+.vm-bas-fin a{color:#2c4f8c;text-decoration:none}
+.vm-bas-fin a:hover{text-decoration:underline}
 pre.vm-code{background:#1c2330;color:#e8ecf3;border-radius:6px;padding:10px 12px;font-size:12.5px;overflow:auto;margin:0}
 svg text{font-family:var(--sans)}
 .zone{stroke:#fff;stroke-width:.6}
 .zone:hover{stroke:#1c2330;stroke-width:1.2}
-@media (max-width:1100px){.vm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.vm-grid2,.vm-grid32{grid-template-columns:minmax(0,1fr)}}
+/* onglet Méthodes : sommaire à gauche, une méthode à droite */
+.vm-met{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start;margin-top:10px}
+.vm-met-menu{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:#fff;overflow:hidden;position:sticky;top:8px}
+.vm-met-menu button{appearance:none;border:0;border-bottom:1px solid var(--line);background:#fff;font:inherit;font-size:14px;text-align:left;padding:9px 12px;cursor:pointer;color:var(--fg);display:flex;gap:9px;align-items:baseline}
+.vm-met-menu button:last-child{border-bottom:0}
+.vm-met-menu button:hover{color:var(--blue)}
+.vm-met-menu button:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.vm-met-menu button[aria-pressed="true"]{background:var(--blue);color:#fff}
+.vm-met-n{font-size:12px;font-variant-numeric:tabular-nums;min-width:16px;text-align:right;opacity:.7}
+.vm-met-corps{display:grid;gap:12px;min-width:0}
+.vm-met-tete h2{font-size:24px;color:var(--title);text-wrap:balance}
+.vm-met-quoi{margin:0 0 8px;font-size:15px;line-height:1.5}
+.vm-met-voir{margin:0;font-size:13px;color:var(--muted)}
+.vm-met-voir .vm-btn{margin:0 0 0 6px}
+.vm-met-l{margin:0;padding-left:20px;font-size:14px;line-height:1.5}
+.vm-met-l li{margin:0 0 6px}
+.vm-met-l li:last-child{margin-bottom:0}
+.vm-met-f{margin:0 0 6px;padding:8px 12px;background:#f4f6f9;border-left:3px solid var(--blue);border-radius:4px;font-size:14px;line-height:1.45}
+.vm-met-f:last-child{margin-bottom:0}
+.vm-met-s{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#eef1f5;color:var(--fg);white-space:nowrap}
+.vm-met-s-decision{background:#e3f1e5;color:#1d5a2a}
+.vm-met-s-defaut,.vm-met-s-afixer,.vm-met-s-aconfirmer{background:#fdf0cc;color:#6b4e00}
+.vm-met .vm-t td.vm-vide{color:var(--muted);font-style:italic}
+@media (max-width:1100px){.vm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.vm-grid2,.vm-grid32,.vm-met{grid-template-columns:minmax(0,1fr)}.vm-met-menu{position:static;flex-direction:row;flex-wrap:wrap}.vm-met-menu button{border-bottom:0;border-right:1px solid var(--line)}}
 @media (max-width:640px){.vm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.vm-head{flex-direction:column;align-items:flex-start}}
-@media print{.vm-nav,.vm-filtres,.vm-btn,.vm-zoom-b{display:none}}
+@media print{.vm-nav,.vm-filtres,.vm-btn,.vm-zoom-b,.vm-met-menu{display:none}.vm-met{grid-template-columns:minmax(0,1fr)}}

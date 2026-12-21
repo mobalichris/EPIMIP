@@ -109,6 +109,29 @@ def read_layer(path: Path, table: str | None = None) -> list:
         connexion.close()
 
 
+def read_attributes(path: Path, table: str | None = None) -> list:
+    """Attributs d'une couche, sans la géométrie ni la clé interne : une liste de dictionnaires, dans l'ordre du fichier.
+
+    Tient lieu de pyogrio.read_dataframe(..., read_geometry=False) là où pyogrio n'est pas installé : un GeoPackage est une
+    base SQLite, sa table d'attributs se lit avec la bibliothèque standard. `table` : par défaut la première couche d'entités.
+    """
+    connexion = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    try:
+        couches = connexion.execute("select table_name, column_name from gpkg_geometry_columns").fetchall()
+        if not couches:
+            raise GpkgError(f"aucune couche d'entités dans {Path(path).name}")
+        nom, geometrie = next((c for c in couches if c[0] == table), couches[0]) if table else couches[0]
+        if table and nom != table:
+            raise GpkgError(f"couche « {table} » absente de {Path(path).name}")
+        cle = {ligne[1] for ligne in connexion.execute(f'pragma table_info("{nom}")') if ligne[5]}       # colonne(s) de clé primaire (fid)
+        curseur = connexion.execute(f'select * from "{nom}"')
+        champs = [d[0] for d in curseur.description]
+        gardes = [i for i, c in enumerate(champs) if c != geometrie and c not in cle]
+        return [{champs[i]: ligne[i] for i in gardes} for ligne in curseur]
+    finally:
+        connexion.close()
+
+
 def simplify_ring(points: np.ndarray, tolerance: float):
     """Douglas-Peucker sur un anneau fermé ; None si l'anneau se réduit à moins de quatre sommets."""
     n = len(points)

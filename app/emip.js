@@ -4,8 +4,8 @@
 "use strict";
 var d3 = root.d3 || (typeof require === "function" ? require("./lib/d3.min.js") : null);
 
-var TABS = [["apercu", "Vue d'ensemble"], ["reseau", "Réseau"], ["mobilite", "Mobilité"], ["hubs", "Hubs"],      // « Population » est un sous-bouton de l'onglet Réseau (demande du 18/12/2026)
-            ["epidemio", "Épidémiologie"], ["controle", "Points de contrôle"], ["risque", "Risque"], ["surveillance", "Surveillance"], ["suivi", "Suivi"], ["donnees", "Données"]];
+var TABS = [["apercu", "Vue d'ensemble"], ["reseau", "Routes et trajets"], ["mobilite", "Mobilité"], ["hubs", "Zones carrefours"],      // noms choisis par l'utilisateur le 21/12/2026 (avant : « Réseau », « Hubs ») ; « Population » est un sous-bouton de l'onglet « reseau » (18/12/2026)
+            ["controle", "Points de contrôle"], ["risque", "Risque"], ["surveillance", "Surveillance"], ["suivi", "Suivi"], ["donnees", "Données"], ["methodes", "Méthodes"]];
 var BLEUS = ["#deebf7", "#9ecae1", "#6baed6", "#3182bd", "#08519c"], GRIS = "#e1e4e9";
 var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 var EXPORTS = {};
@@ -218,7 +218,7 @@ function choixFond(st) {                       // un seul choix pour toutes les 
   return h + "</div>";
 }
 function aideFond(st) {                         // pourquoi le fond demandé ne peut pas s'afficher et quoi faire : affiché en tête de page quand un bouton de fond indisponible est cliqué
-  if (!st.fondAide || st.tab === "donnees") return "";
+  if (!st.fondAide || st.tab === "donnees" || st.tab === "methodes") return "";
   var fermer = ' <button type="button" class="vm-btn" data-etat="fondAide" data-valeur="">Fermer ce message</button>';
   if (st.fondAide === "google") return '<div class="vm-alerte vm-aide"><b>Fond Google : il manque votre clé.</b> Google ne donne ses fonds de carte qu\'avec une clé Google Maps Platform (service « Map Tiles API », compte Google Cloud avec facturation). '
     + "Écrire cette clé entre les guillemets du fichier <code>app/carte_cles.js</code>, puis recharger la page" + (pageFichier() ? ", ouverte avec « Ouvrir EMIP.command »" : "") + ". Le fond OpenStreetMap ne demande aucune clé." + fermer + "</div>";
@@ -478,6 +478,7 @@ function selecteur(cle, libelle, valeur, options) {
     return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(valeur == null ? "" : valeur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></label>";
 }
 function filtres(D, st) {
+  if (st.tab === "methodes") return "";                 // les méthodes ne dépendent ni de la province, ni de la zone, ni du fond de carte
   var provs = D.meta.provinces || [], h = selecteur("province", "Province", st.province, [["", "Les " + provs.length + " provinces"]].concat(provs.map(function (p) { return [p, p]; })));
   if (D.population) {
     var zs = D.population.zones.filter(function (z) { return !st.province || z[2] === st.province; }).map(function (z) { return [z[0], z[1] + (st.province ? "" : " (" + z[2] + ")")]; })
@@ -551,7 +552,7 @@ function apercu(D, st) {
       legendeLiens: "En gris : les " + liensS.length + " flux de mobilité les plus forts (matrice de référence), amincis vers la zone d'arrivée."}) + pcFicheSous(D, st));
   }
   h += synthese ? '<div class="vm-grid2"><div class="vm-col">' + gauche + '</div><div class="vm-col">' + synthese + "</div></div>" : '<div class="vm-col">' + gauche + "</div>";      // le tableau « État des modules » a été retiré de cet onglet (demande du 19/12)
-  return h + note("Seules des valeurs calculées à partir des données reçues sont affichées. Une case « Non calculé » signale un module qui n'a pas encore tourné : elle n'est remplacée par aucune estimation.");
+  return h;                                    // la note de bas d'onglet (« Seules des valeurs calculées… ») a été retirée (demande du 21/12)
 }
 
 function chiffresEntite(titre, lignes, pied) {   // panneau de chiffres placé à côté de la carte d'une entité : [[libellé, valeur, détail, texte si absent]] ; la première ligne est en grand
@@ -1872,7 +1873,7 @@ function mobilite(D, st) {
   h += note("Fichier : " + m.name + " — mois : " + (moisFr(m.period) || "non indiqué dans le nom du fichier") + (m.reference ? " — matrice de référence" + (info.reference_label ? " (" + info.reference_label + ")" : "") : "") + ". "
     + "Mesure : " + (info.measure || "changements de zone de résidence entre deux mois consécutifs (estimations pondérées de Flowminder)") + (info.use ? " ; usage : " + info.use : "") + ". "
     + "Les valeurs inférieures à " + nf(info.threshold || 15) + " ne sont pas publiées. " + sens
-    + (m.reference && fluxCalcules(D) ? " Les flux de cette matrice sont portés sur le réseau routier, tronçon par tronçon : voir l'onglet Réseau (" + nf(100 * D.network.flows.volumes.routed_share, 1) + " % du volume publié entre zones suivies)." : ""));
+    + (m.reference && fluxCalcules(D) ? " Les flux de cette matrice sont portés sur le réseau routier, tronçon par tronçon : voir l'onglet « " + nomOnglet("reseau") + " » (" + nf(100 * D.network.flows.volumes.routed_share, 1) + " % du volume publié entre zones suivies)." : ""));
   if (m.orientation_status === "contredite") h += '<p class="vm-alerte"><b>Sens de lecture à corriger.</b> La comparaison des fichiers contredit la lecture déclarée dans config/mobility.yaml.</p>';
   var choisie = st.mobZone;
   if (choisie === "" && st.zone && D.population) {
@@ -1914,6 +1915,8 @@ function mobilite(D, st) {
     + '<p class="vm-kpi-d">« — » : aucune valeur positive publiée pour ce flux (valeur nulle ou inférieure au seuil de publication).</p>');
 }
 
+/* Contenu de l'ancien onglet Épidémiologie. L'onglet a été retiré de la ligne d'onglets à la demande de l'utilisateur (21/12/2026) : cette vue
+   n'est plus affichée nulle part (ni onglet, ni adresse). Elle est gardée, et vérifiée par les tests, pour pouvoir être replacée s'il le demande. */
 function epidemio(D, st) {
   if (!D.epi) return note("Alertes non importées : lancer python -m src.epidemiology.alerts_import, puis python -m src.monitoring.dashboard_export.");
   var e = epiAgg(D, st), ids = zoneIds(D, st), illisible = D.epi.unreadable;
@@ -2011,8 +2014,65 @@ function suivi(D, st) {
   return h + note("Les indicateurs de suivi des hubs, des corridors et des points de surveillance s'ajouteront quand les étapes 2 à 7 seront calculées.");
 }
 
+/* ---------------------------------------------------------------- ajout de données (outil ouvert sur cet ordinateur seulement) */
+var AJOUTS = [
+  {place: "epidemiologie", titre: "Épidémiologie", lots: [
+    {cle: "linelist", libelle: "Liste linéaire (linelist)", accepte: ".csv", date: true,
+      aide: "Export DHIS2 de la liste linéaire des alertes, au format CSV. La date de l'export devient la date des données de l'outil."},
+    {cle: "alertes_points", libelle: "Liste linéaire des points de contrôle", accepte: ".xlsx",
+      aide: "Classeur Excel de la liste linéaire des alertes aux points d'entrée et de contrôle."}]},
+  {place: "mobilite", titre: "Mobilité", lots: [
+    {cle: "flowminder", libelle: "Matrice Flowminder", accepte: ".csv", reference: true,
+      aide: "Matrice carrée de Flowminder, au format CSV, sous son nom d'origine (il annonce le sens, inflow ou outflow, et le mois)."}]}
+];
+function ajouts(lieu) {                          // les deux emplacements de l'onglet Données ; rien dans la version en ligne ni sur un autre appareil
+  if ((lieu || lieuPage()) !== "local") return "";
+  return '<section class="vm-card" id="ajouts"><h2>Ajouter des données</h2>'
+    + '<p class="vm-kpi-d">Le fichier choisi reste sur cet ordinateur : l\'outil le range dans data/raw, refait les calculs concernés, puis met la page à jour. Rien n\'est supprimé : l\'ancien fichier est gardé.</p>'
+    + '<div class="vm-grid2">' + AJOUTS.map(function (p) {
+      return '<div class="vm-ajout" data-place="' + p.place + '"><h3 class="vm-h3">' + esc(p.titre) + "</h3>" + p.lots.map(function (l) {
+        return '<form class="vm-ajout-lot" data-ajout="' + l.cle + '"><div class="vm-ajout-t">' + esc(l.libelle) + '</div><p class="vm-kpi-d">' + esc(l.aide) + "</p>"
+          + '<p class="vm-ajout-place" data-en-place="' + l.cle + '"></p><div class="vm-ajout-c">'
+          + '<input type="file" accept="' + l.accepte + '" aria-label="Fichier à ajouter : ' + esc(l.libelle) + '">'
+          + (l.date ? '<label>Date de l\'export <input type="date"></label>' : "")
+          + (l.reference ? '<label class="vm-ajout-ref"><input type="checkbox"> En faire la matrice de référence des calculs (flux sur le réseau, zones carrefours, risque) : une vingtaine de minutes. '
+            + "Sinon elle s'ajoute aux autres matrices et la référence ne change pas.</label>" : "")
+          + '<button type="submit" class="vm-btn" disabled>Ajouter et recalculer</button></div></form>';
+      }).join("") + "</div>";
+    }).join("") + '</div><div id="ajout-suivi" class="vm-ajout-suivi" aria-live="polite"></div></section>';
+}
+function tailleFr(octets) { return octets >= 1e6 ? nf(octets / 1e6, 1) + " Mo" : nf(Math.max(1, Math.round(octets / 1e3))) + " Ko"; }
+function ajoutEnPlace(e) {                       // e : un emplacement de /api/etat ; ce que l'import lit aujourd'hui
+  if (e.cle === "flowminder") {
+    var m = e.matrices || [];
+    return m.length ? "En place : " + m.map(function (x) {
+      return esc(x.nom) + " (" + (x.sens === "inflow" ? "entrées" : x.sens === "outflow" ? "sorties" : "sens non annoncé") + (x.mois ? ", " + esc(x.mois) : ", mois non annoncé")
+        + (x.reference ? ", <b>matrice de référence</b>" : "") + ")";
+    }).join(" ; ") + "." : "Aucune matrice en place.";
+  }
+  var a = e.actuel;
+  if (!a) return "Aucun fichier en place.";
+  return "En place : " + esc(a.nom) + (a.date ? ", export du " + dateFr(a.date) : "") + " (" + tailleFr(a.taille) + ", dossier " + esc(a.dossier) + ").";
+}
+var AJOUT_ETATS = {attente: "en attente", en_cours: "en cours…", faite: "fait", echec: "ÉCHEC", sautee: "non lancée"};
+function ajoutSuivi(t) {                         // t : le travail de /api/etat (ajout en cours ou dernier ajout), ou rien
+  if (!t) return "";
+  var classe = t.statut === "termine" ? "vm-note" : t.statut === "en_cours" ? "vm-note vm-ajout-cours" : "vm-alerte";
+  var titre = {en_cours: "Ajout en cours", termine: "Dernier ajout : terminé", reserve: "Dernier ajout : terminé avec des calculs en échec", refuse: "Dernier ajout : fichier refusé",
+    echec: "Dernier ajout : échec"}[t.statut] || "Dernier ajout";
+  var h = '<div class="' + classe + '"><b>' + titre + "</b> — " + esc(t.libelle) + (t.fichier ? " : " + esc(t.fichier) : "") + (t.reference ? " (matrice de référence)" : "")
+    + ". " + esc(t.message || "");
+  if ((t.etapes || []).length) h += '<ol class="vm-etapes">' + t.etapes.map(function (e) {
+    return '<li class="vm-etape-' + e.statut + '">' + esc(e.libelle) + " : <b>" + AJOUT_ETATS[e.statut] + "</b>" + (e.statut === "faite" && e.duree != null ? " en " + nf(e.duree, e.duree < 10 ? 1 : 0) + " s" : "")
+      + (e.message && e.statut !== "faite" ? ' <span class="vm-kpi-d">— ' + esc(e.message) + "</span>" : "") + "</li>";
+  }).join("") + "</ol>";
+  (t.notes || []).forEach(function (n) { h += '<p class="vm-kpi-d">' + esc(n) + "</p>"; });
+  if (t.statut === "en_cours") h += '<p class="vm-kpi-d">Laisser ouvertes cette page et la fenêtre du lanceur jusqu\'à la fin des calculs.</p>';
+  return h + "</div>";
+}
+
 function donnees(D) {
-  var h = carte("Fichiers fournis", D.inventory.length ? tableau("fichiers", [["Dossier"], ["Fichier"], ["Taille (Mo)", 1, 2], ["Nature"], ["Lignes", 1], ["Lecture"]], D.inventory, 0, true)
+  var h = ajouts() + carte("Fichiers fournis", D.inventory.length ? tableau("fichiers", [["Dossier"], ["Fichier"], ["Taille (Mo)", 1, 2], ["Nature"], ["Lignes", 1], ["Lecture"]], D.inventory, 0, true)
     : note("Inventaire non lancé : python -m src.ingestion.user_data_inventory."));
   if (D.epi && D.epi.quality && D.epi.quality.rows) {
     var q = D.epi.quality, r = q.rows, loc = q.location || {}, paires = function (o, f) { return Object.keys(o || {}).map(function (k) { return [f ? f(k) : k, f && typeof o[k] === "string" ? f(o[k]) : o[k]]; }); };
@@ -2325,7 +2385,7 @@ function pcVueAlertes(D, st) {
   ]);
   h += note("Alertes détectées aux points d'entrée et de contrôle, " + pcPeriode(C, sem) + ". Source : " + pcSources({files: {alerts: C.files.alerts}}) + ". La liste est nominative : seuls des comptes sont repris ici, "
     + "aucun nom, téléphone, identifiant ni lieu de résidence. " + nf(q.identical_rows_dropped) + " ligne(s) strictement répétée(s) ne sont comptées qu'une fois. Les résultats « en attente » sont ceux du fichier à sa date. "
-    + "Cette liste est distincte de la liste des alertes de l'onglet Épidémiologie (DHIS2) : les deux ne s'additionnent pas.");
+    + "Cette liste est distincte de la liste linéaire des alertes exportée de DHIS2 : les deux ne s'additionnent pas.");
   var serie = function (c) { return idx.map(function (i) { var s = a.parSem[i]; return s ? z0(s[c]) : 0; }); };
   h += '<div class="vm-grid2">' + carte("Alertes par semaine", courbesHebdo(isos, [{nom: "Vivantes", couleur: "#1f4e9e", v: serie("alive")}, {nom: "Décédées", couleur: "#1c2330", v: serie("deceased")}], {titre: "Alertes par semaine, selon l'état de la personne"}))
     + carte("Prélèvements et résultats par semaine", courbesHebdo(isos, [{nom: "Prélevées", couleur: "#5b6675", v: serie("sampled")}, {nom: "Positifs", couleur: "#c1272d", v: serie("positive")}, {nom: "Négatifs", couleur: "#2e8b57", v: serie("negative")}],
@@ -2830,18 +2890,353 @@ function controle(D, st) {
   h += '<div class="vm-od">' + selecteurGroupes("pcBloc", "Afficher", groupe.id + "/" + choisi.id, groupes.map(function (g) { return {nom: g.nom, options: g.blocs.map(function (b) { return [g.id + "/" + b.id, b.titre]; })}; })) + "</div>";
   return h + choisi.html;
 }
-var SECTIONS = {controle: controle, apercu: apercu, population: population, reseau: reseau, mobilite: mobilite, hubs: hubs, epidemio: epidemio, risque: risque, surveillance: surveillance, suivi: suivi, donnees: donnees};
-function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", matrix: null, mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", hubVue: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: ""}; }
-function pied(D, lieu) {
-  var g = new Date(D.meta.generated_at), deux = function (n) { return String(n).padStart(2, "0"); };          // heure locale de l'ordinateur qui affiche la page
-  var ou = {local: "outil local : aucune donnée de l'outil ne quitte cet ordinateur ; un fond de carte OpenStreetMap ou Google, s'il est choisi, est chargé depuis Internet",
-            reseau: "outil partagé sur le réseau local par l'ordinateur qui l'héberge : ses chiffres ne sortent pas de ce réseau ; le fond de carte OpenStreetMap, s'il est choisi, est chargé depuis Internet",
-            ligne: "version en ligne, statique : les chiffres sont ceux de la date de préparation et ne changent qu'à la publication suivante ; le fond de carte OpenStreetMap, s'il est choisi, est chargé depuis Internet"}[lieu || lieuPage()];
-  var prepare = isNaN(g) ? String(D.meta.generated_at || "") : g.getDate() + " " + MOIS[g.getMonth()] + " " + g.getFullYear() + " à " + deux(g.getHours()) + " h " + deux(g.getMinutes());
-  return "Données au " + esc(D.meta.data_date_fr || "date non renseignée") + " · page préparée le " + esc(prepare)
-    + " · " + ou + " · sources : GRID3, Meta Data for Good, OpenStreetMap, Flowminder, DHIS2.";
+/* ---------------------------------------------------------------- onglet Méthodes (demande du 20/12/2026)
+   Une méthode affichée à la fois. Les réglages cités sont lus dans les résultats des modules (D) ; quand un module n'a pas
+   tourné, le réglage est annoncé « non disponible », jamais remplacé par une valeur supposée. */
+var MET_STATUTS = {decision: "décision de l'utilisateur", convention: "convention", defaut: "par défaut, à confirmer", source: "règle de la source", controle: "contrôle : ne corrige aucune valeur",
+  mesure: "réglage justifié par une mesure", constat: "constaté dans les données", modele: "donnée du modèle de friction", sans: "aucun coefficient réglé",
+  afixer: "à fixer par l'utilisateur", aconfirmer: "appliqué, à confirmer par l'utilisateur"};
+function metDispo(v, f) { return v == null ? "non disponible : module non lancé" : (f ? f(v) : String(v)); }
+function metListe(D) {
+  var R = D.network || null, V = (R && R.villages) || {}, W = (R && R.weights) || {}, F = (R && R.flows) || null, FM = (F && F.matrix) || {}, FV = (F && F.volumes) || {}, DI = (R && R.distances) || null,
+      M = D.mobility_info || {}, K = D.risk || null, H = D.hubs || null, P = D.population || null, C = D.checkpoints || null, S = D.siting || null, SE = D.siting_epi || null;
+  var seuil = M.threshold != null ? M.threshold : FM.redaction_threshold, refLabel = M.reference_label || FM.period_label || null;
+  var pct = function (v) { return nf(100 * v, 1) + " %"; }, metres = function (v) { return nf(v) + " m"; }, poids = function (v) { return nf(v, v === Math.round(v) ? 0 : 2); };
+  var sens = FM.orientation_status === "confirmee" ? "confirmé par la comparaison des fichiers" : FM.orientation_status === "contredite" ? "contredit par la comparaison des fichiers" : "déclaré par le nom du fichier, non vérifié";
+  var poidsRisque = K && K.weights ? "local " + poids(K.weights.local) + " · importation " + poids(K.weights.importation) + " · diffusion " + poids(K.weights.diffusion) : null;
+  var statutPoids = !K ? "defaut" : K.weights_status === "par_defaut_a_confirmer" ? "defaut" : K.weights_status === "convention" ? "convention" : K.weights_status === "decision_utilisateur" ? "decision" : "defaut";
+  var fichiersPoints = C && C.files ? ["registry", "activity", "alerts"].map(function (k) { return C.files[k] ? C.files[k].file : null; }).filter(Boolean) : [];
+  return [
+    {id: "principes", bouton: "Principes communs", titre: "Principes communs à tous les calculs",
+     quoi: "Les règles que chaque méthode de l'outil respecte. Elles viennent du cahier des charges et des décisions prises au fil du travail.",
+     voir: "Partout dans l'outil.", onglets: [],
+     blocs: [
+       ["Unités et positions", "liste", [
+         "Les unités d'analyse sont la zone de santé et l'aire de santé. Une province est la réunion de ses zones de santé.",
+         "Aucun centroïde n'est utilisé. Un village est pris à ses coordonnées réelles ; une aire est représentée par tous ses villages rattachés au réseau, pesés par leur population.",
+         "Trois grandeurs ne sont jamais confondues : le temps de trajet d'un tronçon (un coût), la population desservie par un tronçon (une charge), le flux qui l'emprunte (un volume)."]],
+       ["Nature des valeurs", "liste", [
+         "Chaque valeur porte sa nature : observée (lue dans un fichier fourni), estimée (issue d'un modèle ou d'une maille), calculée (dérivée par l'outil), imputée (remplacée par une règle écrite, pour un calcul précis), manquante.",
+         "Une valeur manquante n'est jamais remplacée par zéro : elle s'affiche « — » ou « Non calculé » et n'entre dans aucune somme.",
+         "Aucune valeur n'est inventée. Aucun coefficient n'est présenté comme validé s'il ne l'est pas : chaque réglage porte son statut (décision de l'utilisateur, convention, par défaut à confirmer).",
+         "La page ne fait aucun calcul d'analyse : elle additionne, filtre et classe les résultats des modules."]],
+       ["Temps", "liste", [
+         "Les semaines sont les semaines ISO, du lundi au dimanche.",
+         "Une semaine qui s'achève après la date du fichier est incomplète : elle est dessinée en creux et écartée des comparaisons."]],
+       ["Confidentialité", "liste", [
+         "Seuls des comptes par unité et par semaine sortent des listes linéaires. Les noms, téléphones, adresses et identifiants ne sont écrits dans aucun résultat.",
+         "Les petits effectifs ne sont pas publiés : flux de mobilité inférieurs à " + metDispo(seuil) + " (règle de Flowminder)"
+           + (C && C.small_count != null ? ", valeurs de texte libre des alertes aux points citées moins de " + nf(C.small_count) + " fois" : "") + ".",
+         "Les fichiers bruts restent sur l'ordinateur ; chaque import est journalisé."]],
+       ["Ce que l'outil ne calcule pas encore", "liste", [
+         "Flux estimés pour les paires de zones sans flux publié (modèle gravitaire) : non construit. Les flux affichés sont les seuls flux publiés.",
+         "Taux de reproduction (Rt) : non estimé.",
+         "Voies d'eau, bacs et liaisons lacustres : absents du réseau.",
+         (P && P.sex ? "Population par sexe : calculée à partir des mailles hommes et femmes." : "Population par sexe : non calculée tant que les mailles hommes et femmes ne sont pas traitées."),
+         (H && H.composite && H.composite.weights ? "Indice composite des zones carrefours : calculé avec les poids inscrits dans les réglages." : "Indice composite des zones carrefours : non calculé, ses poids ne sont pas fixés.")]]
+     ], commandes: []},
+
+    {id: "population", bouton: "Population", titre: "Population des villages, des aires, des zones et des provinces",
+     quoi: "Combien de personnes vivent dans chaque unité. La population est reconstituée de bas en haut, à partir d'une maille de population : ce sont des estimations.",
+     voir: "Onglet « " + nomOnglet("reseau") + " », sous-bouton « Population ».", onglets: ["reseau"],
+     blocs: [
+       ["Données utilisées", "liste", [
+         "Maille de population : " + (P ? P.provider + (P.period ? ", période " + P.period : "") : "non disponible : module non lancé") + ".",
+         "Limites des aires et des zones de santé, et villages : GRID3."]],
+       ["Calcul, pas à pas", "etapes", [
+         "Chaque cellule peuplée de la maille est rattachée à l'aire de santé qui contient son centre.",
+         "La population d'une aire est la somme de ses cellules ; celle d'une zone, la somme de ses aires ; celle d'une province, la somme de ses zones.",
+         "Dans chaque aire, chaque cellule est attribuée au village le plus proche parmi les villages de cette aire : c'est la population du village, qui sert à peser les villages dans les calculs de réseau.",
+         "Contrôle : la population des villages, plus la population des aires sans village, redonne la population des aires.",
+         "Vraisemblance : pour chaque zone, le nombre d'habitants par cellule peuplée est comparé à la médiane des zones. Une zone qui s'en écarte trop est marquée « à vérifier »."]],
+       ["Réglages et conventions", "reglages", [
+         ["Source de la maille", P ? P.provider : null, "constat"],
+         ["Règle de vraisemblance", P && P.plausibility ? P.plausibility.rule : null, "controle"],
+         ["Projection à une autre année", "aucune", "convention"]]],
+       ["Limites", "liste", [
+         "Les chiffres valent pour la période de la maille ; aucune projection à l'année en cours n'est appliquée.",
+         "La maille répartit des totaux administratifs sur le bâti détecté : ce n'est pas un recensement des villages.",
+         "Une zone « à vérifier » peut avoir reçu un total qui n'est pas le sien ; un centre-ville dense peut aussi dépasser le seuil à bon droit. Le signalement appelle une vérification, il ne corrige rien.",
+         "Un village très proche d'un autre peut ne recevoir aucune cellule : cela ne veut pas dire qu'il est inhabité."]]
+     ], commandes: ["python -m src.spatial.population_analysis", "python -m src.spatial.population_by_sex"]},
+
+    {id: "reseau", bouton: "Réseau et temps de trajet", titre: "Réseau routier, rattachement des villages et temps de trajet",
+     quoi: "Par où l'on peut passer et combien de temps il faut : le graphe des routes, la place de chaque village sur ce réseau, le temps de parcours de chaque tronçon.",
+     voir: "Onglet « " + nomOnglet("reseau") + " », sous-bouton « Réseau et flux par tronçon ».", onglets: ["reseau"],
+     blocs: [
+       ["Données utilisées", "liste", [
+         "Voies d'OpenStreetMap (export HOT) des provinces suivies.",
+         "Villages GRID3, à leurs coordonnées réelles.",
+         "Surface de friction GRID3 : le temps qu'il faut pour franchir un mètre, en chaque point" + (W.raster ? " (fichier " + W.raster + ")" : "") + "."]],
+       ["Calcul, pas à pas", "etapes", [
+         "Toutes les classes de voies sont gardées, sentiers compris ; seuls sont écartés les objets qui ne sont pas des voies praticables (projets, chantiers, voies abandonnées).",
+         "Le graphe a un nœud à chaque extrémité de voie et à chaque croisement, et un tronçon entre deux nœuds. Aucun raccord n'est ajouté entre deux voies proches qui ne se touchent pas dans OpenStreetMap.",
+         "Les longueurs sont mesurées en mètres sur l'ellipsoïde terrestre.",
+         "Chaque village est accroché au point le plus proche du tracé d'une voie. À " + metDispo(V.max_snap_distance_m, metres) + " au plus, il est « rattaché » ; au-delà, il est « non rattachable » : signalé et conservé, jamais supprimé.",
+         "Le temps de trajet d'un tronçon est la somme, le long de son tracé, de la friction multipliée par la longueur parcourue (lecture tous les 30 m au plus). La vitesse équivalente est la longueur divisée par le temps.",
+         "Sur une barrière (eau), les mètres concernés reçoivent la friction moyenne du reste du tronçon ; un tronçon entièrement sur une barrière n'a pas de temps.",
+         "La population desservie par un tronçon est celle des villages qui y sont accrochés."]],
+       ["Réglages et conventions", "reglages", [
+         ["Distance maximale de rattachement d'un village", V.max_snap_distance_m == null ? null : metres(V.max_snap_distance_m), "decision"],
+         ["Tolérance de position entre la route et la surface de friction", W.tolerance_px == null ? null : nf(W.tolerance_px) + " pixel", "mesure"],
+         ["Seuil d'une barrière", "100 minutes par mètre ou plus", "modele"]]],
+       ["Limites", "liste", [
+         "Le réseau est routier : ni voie d'eau, ni bac, ni liaison lacustre. Les provinces où l'on circule beaucoup par l'eau sont pénalisées.",
+         "Seules les voies des provinces suivies sont lues : une liaison qui passe par une province voisine manque.",
+         "Des morceaux de réseau séparés peuvent venir d'une cartographie incomplète, et non d'une absence de route.",
+         "Les temps viennent d'une surface de friction (un modèle), pas de mesures faites sur la route."
+           + (W.share_of_km_with_time != null ? " Part de la longueur du réseau qui a un temps : " + pct(W.share_of_km_with_time) + "." : "")]]
+     ], commandes: ["python -m src.network.road_network", "python -m src.network.edge_weights"]},
+
+    {id: "mobilite", bouton: "Mobilité observée", titre: "Mobilité observée entre zones de santé (Flowminder)",
+     quoi: "Combien de personnes ont changé de zone de résidence d'un mois au suivant, pour chaque paire de zones. Ce sont les seules données de mobilité de l'outil.",
+     voir: "Onglet Mobilité.", onglets: ["mobilite"],
+     blocs: [
+       ["Données utilisées", "liste", [
+         "Matrices Flowminder, zones de santé en lignes et en colonnes" + (D.mobility && D.mobility.length ? " : " + D.mobility.map(function (m) { return m.name; }).join(" ; ") : "") + ".",
+         "D'après le rapport méthodologique de Flowminder, la résidence est déduite de l'activité téléphonique et les effectifs sont pondérés pour représenter la population."]],
+       ["Lecture des matrices", "etapes", [
+         "Les zones de la matrice sont reconnues par leur nom dans le référentiel ; aucun rapprochement par ressemblance n'est fait sans correspondance écrite.",
+         "Une valeur de " + metDispo(seuil) + " ou plus est un flux publié : elle est gardée telle quelle.",
+         "Une cellule vide est un flux non publié (inférieur à " + metDispo(seuil) + ") : elle reste manquante, jamais remplacée par zéro.",
+         "Un zéro, dans un fichier qui a aussi des cellules vides, signifie qu'aucun flux n'a été observé.",
+         "Une matrice sert de référence à tous les calculs (flux sur les routes, zones carrefours, risque, emplacements)."]],
+       ["Réglages et conventions", "reglages", [
+         ["Matrice de référence", refLabel ? refLabel + (FM.file ? " — " + FM.file : "") : null, "decision"],
+         ["Seuil de publication", seuil == null ? null : nf(seuil), "source"],
+         ["Sens de lecture (ligne = zone de départ pour un fichier de sorties)", sens, FM.orientation_status === "confirmee" ? "constat" : "defaut"]]],
+       ["Limites", "liste", [
+         "Ce sont des changements de résidence d'un mois sur l'autre, pas des trajets : les allers-retours courts (marché, soins, visites) n'y figurent pas.",
+         "Les flux inférieurs au seuil sont inconnus : les volumes affichés sont des minimums.",
+         "Les déplacements à l'intérieur d'une zone, vers les autres provinces et vers les pays voisins ne sont pas comptés.",
+         "Si le sens de lecture était inversé, départs et arrivées s'échangeraient."]]
+     ], commandes: ["python -m src.mobility.observed_flows"]},
+
+    {id: "flux", bouton: "Flux sur les routes", titre: "Flux par tronçon : les déplacements observés portés sur le réseau",
+     quoi: "Par quelles routes passent les déplacements observés entre zones, et quelle charge chaque tronçon porte.",
+     voir: "Onglet « " + nomOnglet("reseau") + " », sous-boutons « Réseau et flux par tronçon » et « Départ et arrivée ».", onglets: ["reseau"],
+     blocs: [
+       ["Données utilisées", "liste", [
+         "Flux publiés de la matrice de référence" + (refLabel ? " : " + refLabel : "") + ".",
+         "Population des villages rattachés au réseau.",
+         "Temps de trajet des tronçons."]],
+       ["Calcul, pas à pas", "etapes", [
+         "Le flux entre deux zones est réparti entre leurs villages rattachés, au prorata de la population : chaque village reçoit la part qu'il pèse dans sa zone.",
+         "Chaque couple de villages emprunte le chemin le plus rapide ; tout son flux passe par ce seul chemin.",
+         "Les deux sens sont réunis sur chaque tronçon.",
+         "Un tronçon sans temps reçoit, pour le calcul du chemin seulement, la vitesse médiane des tronçons de même province et de même classe (valeur imputée).",
+         "Le flux qui ne peut pas être porté (villages sans rattachement, ou séparés par un morceau de réseau non relié) est compté à part ; il n'est ni ignoré ni forcé sur une route."]],
+       ["Réglages et conventions", "reglages", [
+         ["Répartition entre villages", "au prorata de la population", "convention"],
+         ["Choix du chemin", "le plus rapide, un seul par couple de villages", "convention"],
+         ["Part du flux publié portée sur le réseau", FV.routed_share == null ? null : pct(FV.routed_share), "constat"]]],
+       ["Limites", "liste", [
+         "La répartition entre villages suit la population, pas des comptages sur la route.",
+         "Un seul chemin par couple de villages : aucun itinéraire de rechange.",
+         "Les flux non publiés ne sont pas remplacés : les charges affichées sont des minimums.",
+         "Ni voie d'eau ni bac."]]
+     ], commandes: ["python -m src.mobility.flow_assignment"]},
+
+    {id: "distances", bouton: "Distances entre zones", titre: "Distance et temps par la route entre deux zones de santé",
+     quoi: "À quelle distance et à combien de temps de route se trouvent deux zones, qu'un déplacement ait été observé entre elles ou non.",
+     voir: "Onglet « " + nomOnglet("reseau") + " », sous-bouton « Départ et arrivée », affichage « Distance ».", onglets: ["reseau"],
+     blocs: [
+       ["Données utilisées", "liste", ["Points d'accroche des villages rattachés et leur population.", "Temps de trajet des tronçons."]],
+       ["Calcul, pas à pas", "etapes", [
+         "Entre un village de la première zone et un village de la seconde, le chemin retenu est le plus rapide ; la distance est la longueur de ce chemin.",
+         "La distance et le temps entre les deux zones sont la moyenne sur tous les couples de villages reliés, chaque couple pesant le produit des parts de population de ses deux villages dans leur zone.",
+         "La part des couples reliés est donnée à côté de la distance.",
+         "Deux zones qu'aucun chemin ne relie n'ont ni distance ni temps : la valeur reste manquante."]],
+       ["Réglages et conventions", "reglages", [
+         ["Points de départ et d'arrivée", "villages rattachés ; aucun centroïde", "convention"],
+         ["Paires de zones reliées", DI && DI.pairs ? nf(DI.pairs.connected) + " sur " + nf(DI.pairs.pairs) : null, "constat"]]],
+       ["Limites", "liste", [
+         "La moyenne ne porte que sur les couples de villages reliés : lire la distance avec la part reliée.",
+         "Ni voie d'eau ni bac : deux zones séparées par un fleuve sans pont cartographié peuvent n'avoir aucune distance.",
+         "Une distance ne dit pas qu'un déplacement a été observé entre les deux zones."]]
+     ], commandes: ["python -m src.network.zone_distances"]},
+
+    {id: "carrefours", bouton: "Zones carrefours", titre: "Zones carrefours : le poids de chaque zone dans les déplacements",
+     quoi: "Quelles zones comptent le plus dans les déplacements. Les zones forment un graphe : un point par zone, un lien par flux publié entre deux zones.",
+     voir: "Onglet « " + nomOnglet("hubs") + " », sous-bouton « Zones carrefours » ; dégradé de la carte de l'onglet Mobilité.", onglets: ["hubs", "mobilite"],
+     blocs: [
+       ["Données utilisées", "liste", ["Flux publiés d'une matrice Flowminder, entre les zones suivies."]],
+       ["Mesures, en clair", "liste", [
+         "Fréquentation (PageRank) : part du temps qu'un voyageur passerait dans la zone s'il suivait les flux au hasard.",
+         "Zone de passage (intermédiarité) : part des chemins les plus courts entre deux autres zones qui passent par la zone. Deux zones sont d'autant plus proches que leur flux est fort (longueur d'un lien : inverse du flux).",
+         "Volume des déplacements : somme des flux publiés entrants et sortants de la zone.",
+         "Nombre de liaisons : nombre de zones avec lesquelles la zone a un flux publié.",
+         "Facilité d'accès (proximité) : inverse de la distance moyenne depuis les zones qui peuvent atteindre la zone.",
+         "Lien avec les zones importantes (vecteur propre) : une zone compte davantage si elle reçoit des flux de zones qui comptent.",
+         "Grande zone de départ, grande zone d'arrivée (scores HITS) : une bonne zone de départ envoie vers de bonnes zones d'arrivée, et inversement."]],
+       ["Réglages et conventions", "reglages", [
+         ["Amortissement du PageRank", H && H.pagerank_damping != null ? nf(H.pagerank_damping, 2) : null, "convention"],
+         ["Indice composite", H ? (H.composite && H.composite.weights ? "calculé avec les poids inscrits" : "non calculé : poids non fixés") : null, H && H.composite && H.composite.weights ? "defaut" : "afixer"]]],
+       ["Limites", "liste", [
+         "Le graphe est incomplet : les flux sous le seuil de publication manquent, comme les liens avec les zones hors des provinces suivies.",
+         "Une zone absente de la matrice n'a pas de mesure : valeur manquante, pas zéro.",
+         "Le niveau est la zone de santé ; il n'y a pas de flux observé entre villages.",
+         "Aucune zone n'est classée « hub » d'office : les règles de classement ne sont pas fixées."]]
+     ], commandes: ["python -m src.network.hub_detection"]},
+
+    {id: "epidemio", bouton: "Alertes et cas", titre: "Alertes, cas confirmés et prise en charge",
+     quoi: "Combien d'alertes, de cas confirmés, d'admissions et de sorties, par unité et par semaine.",
+     voir: "Onglets Vue d'ensemble et Suivi ; qualité de l'import dans l'onglet Données.", onglets: ["apercu", "suivi", "donnees"],
+     blocs: [
+       ["Données utilisées", "liste", [
+         "Liste linéaire des alertes exportée de DHIS2, une ligne par alerte" + (D.epi && D.epi.file ? " (fichier " + D.epi.file + ")" : "") + ". L'export le plus récent, d'après la date de son nom, remplace le précédent."]],
+       ["Calcul, pas à pas", "etapes", [
+         "Le fichier est lu sur l'ordinateur. Six colonnes servent : l'unité, la date de rapportage, la classification, les dates d'admission et de sortie, et le numéro d'alerte (pour compter les répétitions, jamais écrit).",
+         "Une ligne strictement répétée n'est comptée qu'une fois ; un numéro d'alerte répété est conservé et signalé.",
+         "Un cas est une alerte dont la classification finale est « confirmé ». Les probables et les suspects sont comptés dans leurs propres colonnes, jamais ajoutés aux cas.",
+         "Le lieu est l'unité DHIS2 de l'alerte. Son nom est reconnu s'il est celui du référentiel (sans tenir compte de la casse, des accents ni de la ponctuation) ou s'il figure dans la table des correspondances validées ; les homonymes sont départagés par la province.",
+         "La date est la date de rapportage ; la semaine est la semaine ISO.",
+         "Les cas sont comptés par aire de santé, puis additionnés par zone. Les admissions et les sorties sont comptées par zone, à leur propre date."]],
+       ["Réglages et conventions", "reglages", [
+         ["Définition du cas", "classification « confirmé » seule", "aconfirmer"],
+         ["Niveau des cas", "aire de santé, puis zone", "decision"],
+         ["Prise en charge (CTE)", "par zone de santé", "decision"],
+         ["Lieu de l'alerte", "unité de notification DHIS2", "defaut"],
+         ["Date de l'alerte", "date de rapportage", "defaut"]]],
+       ["Limites", "liste", [
+         "Le lieu est celui de la notification, pas celui de la résidence, rarement renseignée.",
+         "Une alerte dont l'unité n'est pas retrouvée dans le référentiel reste comptée à part, dans l'onglet Données ; elle n'est placée sur aucune zone.",
+         "Une zone sans alerte peut être une zone sans surveillance plutôt qu'une zone sans cas.",
+         "Les alertes non classées ne sont pas des cas : le nombre de cas est un minimum.",
+         "Les probables et les suspects ne sont pas comptés comme cas. Si la définition doit les inclure, le réglage « case_classes » se change dans config/epidemiology.yaml, puis l'import est relancé."]]
+     ], commandes: ["python -m src.epidemiology.alerts_import"]},
+
+    {id: "risque", bouton: "Risque", titre: "Indices de risque par zone de santé",
+     quoi: "Un classement des zones selon trois dimensions gardées séparées : le risque local, la pression d'importation, le potentiel de diffusion. Ce ne sont ni des probabilités d'infection ni des prévisions.",
+     voir: "Onglet Risque, sous-bouton « Indices de risque ».", onglets: ["risque"],
+     blocs: [
+       ["Données utilisées", "liste", ["Cas confirmés par zone et par semaine.", "Population reconstituée par zone.", "Flux publiés de la matrice de référence" + (refLabel ? " : " + refLabel : "") + "."]],
+       ["Calcul, pas à pas", "etapes", [
+         "Fenêtre : les " + metDispo(K && K.window_weeks, nf) + " dernières semaines complètes, comparées aux " + metDispo(K && K.window_weeks, nf) + " précédentes.",
+         "Risque local : cas confirmés de la fenêtre pour 100 000 habitants. Tendance : hausse, baisse ou stable ; des cas récents sans cas dans la fenêtre précédente sont un « nouveau foyer » si la zone n'avait jamais eu de cas, une « reprise » sinon.",
+         "Pression d'importation d'une zone : pour chaque zone de départ, le flux publié vers la zone multiplié par les cas récents par habitant de la zone de départ ; puis la somme sur toutes les zones de départ.",
+         "Potentiel de diffusion : flux publiés qui sortent de la zone vers les autres zones suivies.",
+         "Chaque dimension est ramenée à une note de 0 à 100 : 0 pour une valeur nulle ; sinon le rang de la zone parmi les zones à valeur positive.",
+         "Indice combiné : moyenne des trois notes, pondérée par les poids des réglages.",
+         "Sensibilité : le classement est recalculé pour " + metDispo(K && K.sensitivity && K.sensitivity.weight_sets, nf) + " jeux de poids ; chaque zone reçoit son meilleur et son plus mauvais rang.",
+         "Groupes : « élevé » désigne les " + metDispo(K && K.high_class_share, function (v) { return nf(100 * v) + " %"; }) + " de zones les plus hautes ; « surveillance à renforcer », une pression d'importation élevée sans cas confirmé sur la fenêtre."]],
+       ["Formules", "formules", [
+         "Pression d'importation (i) = somme sur j de [ flux (j → i) × cas récents de j ÷ population de j ]",
+         "Indice combiné = (w1 × note locale + w2 × note d'importation + w3 × note de diffusion) ÷ (w1 + w2 + w3)"]],
+       ["Réglages et conventions", "reglages", [
+         ["Fenêtre", K ? nf(K.window_weeks) + " semaines complètes (couvre les 21 jours d'incubation maximale)" : null, "convention"],
+         ["Poids de l'indice combiné", poidsRisque, statutPoids],
+         ["Part du groupe « élevé »", K && K.high_class_share != null ? nf(100 * K.high_class_share) + " % des zones classées" : null, "convention"]]],
+       ["Limites", "liste", [
+         "Les poids de l'indice combiné ne sont ni calés sur des données ni validés : lire d'abord les trois dimensions, et le rang de la zone sur tous les jeux de poids.",
+         "Une zone absente de la matrice de mobilité n'a ni pression d'importation, ni potentiel de diffusion, ni indice combiné : valeurs manquantes.",
+         "Par aire de santé, seul le risque local est calculé : la mobilité n'est connue qu'entre zones.",
+         "L'incidence d'une zone dont la population est « à vérifier » est à lire avec prudence.",
+         "Le taux de reproduction (Rt) n'est pas estimé. Le seuil du groupe « élevé » est une convention de classement, pas un seuil épidémiologique."]]
+     ], commandes: ["python -m src.epidemiology.risk_index"]},
+
+    {id: "points", bouton: "Points de contrôle", titre: "Points d'entrée et de contrôle : dispositif, activité, alertes",
+     quoi: "L'état du dispositif (quels points existent, sont activés, sont équipés), l'activité de dépistage et les alertes détectées aux points.",
+     voir: "Onglets Points de contrôle et Surveillance.", onglets: ["controle", "surveillance"],
+     blocs: [
+       ["Données utilisées", "liste", (fichiersPoints.length ? fichiersPoints.map(function (f, i) { return ["Registre des points : ", "Activité par jour et par point : ", "Alertes détectées aux points (liste nominative) : "][i] + f + "."; })
+         : ["Trois classeurs : le registre des points, l'activité par jour et par point, la liste des alertes détectées aux points."])
+         .concat(["Les classeurs sont lus là où ils se trouvent ; ils ne sont ni déplacés ni modifiés."])],
+       ["Calcul, pas à pas", "etapes", [
+         "Registre : une ligne par point (province, zone, nom). Le rôle de chaque colonne est reconnu par son contenu, car les en-têtes varient d'une feuille à l'autre ; un point écrit plusieurs fois est réuni en une ligne.",
+         "Coordonnées : formats décimaux et degrés-minutes-secondes. Quand longitude et latitude sont interverties, la lettre N, S, E ou O fait foi, sinon l'emprise du pays. La position est comparée aux limites des zones de santé.",
+         "Équipement : chaque élément (activé, briefé, Starlink, tablette, kit d'activation, cabane, kit photovoltaïque) vaut « oui », « non » ou « non renseigné ». La dotation d'un point est le nombre d'éléments présents sur le nombre d'éléments renseignés.",
+         "Activité : les journées rapportées sont regroupées par semaine ISO. Le rapportage est le nombre de journées rapportées sur le nombre de jours de la période choisie.",
+         "Alertes aux points : seuls des comptes sortent de la liste nominative. Les répartitions (âge, sexe, signes, résultats) ne sont produites que pour l'ensemble et par province.",
+         "Les zones écrites dans les classeurs sont rapprochées du référentiel par écriture identique ; les variantes passent par une table de correspondances."]],
+       ["Réglages et conventions", "reglages", [
+         ["Correspondances de noms de zones", "proposées par l'outil ; supprimer une ligne annule le rapprochement", "defaut"],
+         ["Seuil de publication d'un texte libre", C && C.small_count != null ? "cité au moins " + nf(C.small_count) + " fois" : null, "convention"],
+         ["Cellule vide ou illisible", "manquante, jamais zéro ni « non »", "convention"]]],
+       ["Limites", "liste", [
+         "Seuls les points aux coordonnées lisibles sont sur la carte ; les autres se choisissent dans la liste.",
+         "Un point sans rapport d'activité retrouvé sous son nom peut être écrit autrement dans la base d'activité.",
+         "Une zone non retrouvée reste dans les totaux de sa province, sur aucune zone.",
+         "Le registre décrit l'état déclaré à la date du classeur, pas un contrôle fait sur place."]]
+     ], commandes: ["python -m src.surveillance.control_points"]},
+
+    {id: "emplacements", bouton: "Emplacements proposés", titre: "Où placer des points de contrôle : captage des flux, puis flux pesés par l'épidémiologie",
+     quoi: "Sur quels tronçons placer des points pour voir passer la plus grande part des déplacements — d'après le mouvement seul, puis en donnant plus de poids aux déplacements qui partent des zones touchées.",
+     voir: "Onglet « " + nomOnglet("hubs") + " », sous-bouton « Points de contrôle proposés » ; onglet Risque, sous-bouton « Où placer les points de contrôle » ; onglet Points de contrôle, « Emplacements proposés ».",
+     onglets: ["hubs", "risque", "controle"],
+     blocs: [
+       ["Données utilisées", "liste", [
+         "Itinéraires par paire de zones, issus des flux portés sur le réseau : pour chaque paire et chaque tronçon, la part des déplacements de la paire qui y passe.",
+         "Pour la version pesée par l'épidémiologie : cas confirmés récents et population de chaque zone.",
+         "Registre des points existants, pour donner le point existant le plus proche."]],
+       ["Calcul, pas à pas", "etapes", [
+         "Un point placé sur un tronçon capte, pour chaque paire de zones, la part de la paire qui y passe.",
+         "Avec plusieurs points, une paire est comptée à hauteur de son meilleur point : c'est un minimum certain, sans double compte (un voyageur qui passe devant deux points n'est compté qu'une fois). Le maximum possible est écrit à côté.",
+         "Les points sont choisis un par un : à chaque pas, le tronçon qui ajoute le plus au minimum capté. Tous les tronçons empruntés sont candidats.",
+         "La position proposée est le milieu du plus long morceau du tronçon retenu, avec ses repères : province, zone, aire, classe de la voie, village le plus proche, point existant le plus proche.",
+         "Version pesée par l'épidémiologie : chaque flux est multiplié par les cas confirmés récents par habitant de sa zone de départ, puis le même choix pas à pas est appliqué à ce flux « à risque ».",
+         "Les deux classements sont comparés : ce que chacun capte du flux total et du flux à risque."]],
+       ["Formules", "formules", [
+         "Flux à risque (i, j) = flux (i → j) × cas récents de i ÷ population de i + flux (j → i) × cas récents de j ÷ population de j"]],
+       ["Réglages et conventions", "reglages", [
+         ["Coefficients du modèle", "aucun", "sans"],
+         ["Nombre d'emplacements calculés", S && S.sites ? nf(S.sites.length) + " (la page en affiche 10 à 100)" : null, "convention"],
+         ["Fenêtre des cas récents", SE && SE.window ? nf(SE.window.window_weeks) + " semaines complètes" : null, "convention"]]],
+       ["Limites", "liste", [
+         "Le choix pas à pas donne une bonne solution, pas forcément la meilleure combinaison de points.",
+         "La position est une proposition sur la route : sa faisabilité (sécurité, accès, personnel) reste à juger sur place.",
+         "Le flux à risque est un indice de classement des routes : ni un nombre de cas attendus, ni une probabilité.",
+         "Les flux sont des changements de résidence publiés ; ni voie d'eau ni bac ; les déplacements à l'intérieur d'une zone ne sont pas comptés.",
+         "Si le sens de lecture de la matrice était inversé, les flux pesés seraient ceux qui arrivent dans les zones touchées."]]
+     ], commandes: ["python -m src.surveillance.service_location", "python -m src.surveillance.risk_siting"]}
+  ];
+}
+function metBloc(b) {
+  var corps = "";
+  if (b[1] === "liste") corps = '<ul class="vm-met-l">' + b[2].map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>";
+  else if (b[1] === "etapes") corps = '<ol class="vm-met-l">' + b[2].map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ol>";
+  else if (b[1] === "formules") corps = b[2].map(function (t) { return '<p class="vm-met-f">' + esc(t) + "</p>"; }).join("");
+  else if (b[1] === "reglages") corps = '<div class="vm-scroll" style="max-height:none"><table class="vm-t"><thead><tr><th>Réglage</th><th>Valeur</th><th>Statut</th></tr></thead><tbody>'
+    + b[2].map(function (r) { return "<tr><td>" + esc(r[0]) + '</td><td' + (r[1] == null ? ' class="vm-vide"' : "") + ">" + esc(metDispo(r[1])) + '</td><td><span class="vm-met-s vm-met-s-' + r[2] + '">' + esc(MET_STATUTS[r[2]] || r[2]) + "</span></td></tr>"; }).join("")
+    + "</tbody></table></div>";
+  return carte(b[0], corps);
+}
+function methodes(D, st) {
+  var liste = metListe(D), choisi = liste.filter(function (m) { return m.id === (st || {}).metVue; })[0] || liste[0];
+  var menu = '<nav class="vm-met-menu" aria-label="Méthodes">' + liste.map(function (m, i) {
+    return '<button type="button" data-etat="metVue" data-valeur="' + m.id + '" aria-pressed="' + (m.id === choisi.id) + '"><span class="vm-met-n">' + (i ? i : "•") + "</span>" + esc(m.bouton) + "</button>"; }).join("") + "</nav>";
+  var tete = '<section class="vm-card vm-met-tete"><h2>' + esc(choisi.titre) + '</h2><p class="vm-met-quoi">' + esc(choisi.quoi) + '</p><p class="vm-met-voir"><b>Où le voir dans l\'outil :</b> ' + esc(choisi.voir)
+    + choisi.onglets.map(function (o) { return ' <button type="button" class="vm-btn" data-tab="' + o + '">Ouvrir ' + esc(nomOnglet(o)) + "</button>"; }).join("") + "</p></section>";
+  var blocs = choisi.blocs.map(metBloc).join("");
+  var commandes = choisi.commandes.length ? carte("Pour refaire le calcul", '<p class="vm-kpi-d">Sur l\'ordinateur qui héberge l\'outil, dans le terminal, depuis le dossier du projet ; puis <code>python -m src.monitoring.dashboard_export</code> pour mettre la page à jour.</p>'
+    + choisi.commandes.map(function (c) { return '<p class="vm-met-f"><code>' + esc(c) + "</code></p>"; }).join("")) : "";
+  return note("Une méthode à la fois : ce qu'elle mesure, les données qu'elle utilise, le calcul pas à pas, ses réglages avec leur statut, et ses limites. Les valeurs des réglages sont lues dans les résultats de l'outil.")
+    + '<div class="vm-met">' + menu + '<div class="vm-met-corps">' + tete + blocs + commandes + "</div></div>";
+}
+var SECTIONS = {controle: controle, apercu: apercu, population: population, reseau: reseau, mobilite: mobilite, hubs: hubs, risque: risque, surveillance: surveillance, suivi: suivi, donnees: donnees, methodes: methodes};
+function nomOnglet(cle) { var t = TABS.filter(function (x) { return x[0] === cle; })[0]; return t ? t[1] : cle; }      // nom affiché d'un onglet
+function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", matrix: null, mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", hubVue: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: "", metVue: ""}; }
+/* Bas de page (demande du 21/12/2026, 10 h 08) : bloc institutionnel affiché sous chaque onglet, sur le modèle du bas de page d'E-Mapping DRC.
+   Tous ses textes viennent de config/settings.yaml (`interface.footer`), par `meta.footer` ; sans ce bloc, aucun bas de page.
+   L'ancien pied de page (date de préparation, lieu de l'outil, sources) a été retiré le même jour à 7 h 41 et n'est pas revenu. */
+function pied(D) {
+  var b = D.meta && D.meta.footer;
+  if (!b || !b.name) return "";
+  var ligne = function (classe, t) { return t ? '<div class="' + classe + '">' + esc(t) + "</div>" : ""; };
+  var fin = (b.contacts || []).map(function (c) { return '<a href="mailto:' + esc(c) + '">' + esc(c) + "</a>"; });
+  if (b.licence) fin.push(b.licence_url ? '<a href="' + esc(b.licence_url) + '" target="_blank" rel="noopener">' + esc(b.licence) + "</a>" : "<span>" + esc(b.licence) + "</span>");
+  fin.push("<span>" + esc(b.name + (b.version ? " " + b.version : "")) + "</span>");
+  return '<div class="vm-bas">'
+    + (D.meta.logo ? '<img class="vm-bas-logo" src="' + esc(D.meta.logo) + '" alt="Sceau de la Présidence de la République">' : "")
+    + ligne("vm-bas-nom", b.name) + ligne("vm-bas-sys", b.system) + ligne("vm-bas-devise", b.motto) + '<hr class="vm-bas-trait">'
+    + (b.developers || b.team ? '<div class="vm-bas-dev">' + (b.developers ? 'Développé par <span class="vm-bas-noms">' + esc(b.developers) + "</span>" : "")
+        + (b.developers && b.team ? '<span class="vm-bas-sep" aria-hidden="true">│</span>' : "") + esc(b.team || "") + "</div>" : "")
+    + ligne("vm-bas-l", b.unit) + ligne("vm-bas-l", b.institutions)
+    + '<div class="vm-bas-bar" aria-hidden="true"><span></span><span></span><span></span></div>'
+    + '<div class="vm-bas-fin">' + fin.join(" · ") + "</div></div>";
 }
 function rendre(D, st) {
+  if (st.tab === "epidemio") st.tab = "apercu";      // onglet Épidémiologie retiré (demande du 21/12/2026) : son ancienne adresse conduit à la Vue d'ensemble
   if (st.tab === "population") { st.tab = "reseau"; st.resMode = "population"; }      // ancienne adresse de l'onglet Population : il est devenu un sous-bouton de l'onglet Réseau
   for (var k in EXPORTS) delete EXPORTS[k];
   return {entete: enTete(D), onglets: onglets(st), filtres: filtres(D, st), page: aideFond(st) + (SECTIONS[st.tab] || apercu)(D, st), pied: pied(D)};
@@ -2869,7 +3264,7 @@ function demarrer() {
   function afficher(garderFocus) {
     var r = rendre(D, st);
     doc.getElementById("entete").innerHTML = r.entete; doc.getElementById("onglets").innerHTML = r.onglets;
-    doc.getElementById("filtres").innerHTML = r.filtres; page.innerHTML = r.page; doc.getElementById("pied").innerHTML = r.pied;
+    doc.getElementById("filtres").innerHTML = r.filtres; page.innerHTML = r.page; var bas = doc.getElementById("pied"); if (bas) bas.innerHTML = r.pied;
     doc.title = "EMIP · " + TABS.filter(function (t) { return t[0] === st.tab; })[0][1];
     if (garderFocus) { var e = doc.querySelector('[data-etat="' + garderFocus + '"]'); if (e && e.tagName === "SELECT") e.focus(); }
     if (st.tab === "reseau" || st.tab === "epidemio" || st.tab === "population") chargerZone();
@@ -2877,6 +3272,83 @@ function demarrer() {
     if (st.tab === "risque") chargerFlux();
     CARTES.fond = fondCourant(st);
     tracerCanevas(); activerCartes();
+    monterAjouts();
+  }
+  /* ---- ajout de données : les deux emplacements de l'onglet Données parlent au lanceur local (127.0.0.1) */
+  var AJOUT = {minuteur: null, suivi: false, envoi: false};
+  function monterAjouts() {
+    if (AJOUT.minuteur) { root.clearTimeout(AJOUT.minuteur); AJOUT.minuteur = null; }
+    var bloc = doc.getElementById("ajouts");
+    if (!bloc) return;
+    var suivi = doc.getElementById("ajout-suivi"), formulaires = Array.prototype.slice.call(bloc.querySelectorAll("form[data-ajout]"));
+    function dire(classe, texte) { suivi.innerHTML = '<p class="' + classe + '">' + texte + "</p>"; }
+    if (pageFichier()) {
+      dire("vm-note", "Pour ajouter des données, ouvrir l'outil par un double-clic sur « Ouvrir EMIP.command » (ou <code>python scripts/serveur_local.py</code>) : c'est le lanceur qui range le fichier et refait les calculs.");
+      return;
+    }
+    function boutons(etat) {
+      var libre = etat && etat.possibles.ajout && !(etat.travail && etat.travail.statut === "en_cours") && !AJOUT.envoi;
+      formulaires.forEach(function (f) {
+        var fichier = f.querySelector('input[type="file"]'), ref = f.querySelector('input[type="checkbox"]');
+        f.querySelector("button").disabled = !(libre && fichier.files && fichier.files.length);
+        fichier.disabled = !libre;
+        if (ref && etat && etat.possibles.ajout) { ref.disabled = !etat.possibles.reference; if (!etat.possibles.reference) { ref.checked = false; ref.parentNode.title = etat.possibles.raison_reference || ""; } }
+      });
+    }
+    function peindre(etat) {
+      AJOUT.etat = etat;
+      (etat.emplacements || []).forEach(function (e) { var p = bloc.querySelector('[data-en-place="' + e.cle + '"]'); if (p) p.innerHTML = etat.possibles.ajout ? ajoutEnPlace(e) : ""; });
+      if (!AJOUT.envoi) suivi.innerHTML = (etat.possibles.ajout ? "" : '<p class="vm-alerte">' + esc(etat.possibles.raison) + "</p>") + ajoutSuivi(etat.travail);
+      boutons(etat);
+      var t = etat.travail;
+      if (t && t.statut === "en_cours") { AJOUT.suivi = true; AJOUT.minuteur = root.setTimeout(rafraichir, 1500); }
+      else if (AJOUT.suivi) {                     // l'ajout suivi vient de finir : la page se recharge pour lire les nouvelles données
+        AJOUT.suivi = false;
+        if (t && t.statut !== "echec") AJOUT.minuteur = root.setTimeout(function () { root.location.hash = "donnees"; root.location.reload(); }, 2500);
+      }
+    }
+    function rafraichir() {
+      root.fetch("/api/etat", {cache: "no-store"}).then(function (r) { if (!r.ok) throw new Error("réponse " + r.status); return r.json(); }).then(peindre)
+        .catch(function () {
+          if (AJOUT.suivi) { AJOUT.minuteur = root.setTimeout(rafraichir, 3000); return; }      // lanceur occupé ou relancé : nouvel essai
+          boutons(null);
+          dire("vm-note", "L'ajout de données n'est pas proposé par ce lanceur. Fermer sa fenêtre, puis rouvrir l'outil par « Ouvrir EMIP.command ».");
+        });
+    }
+    formulaires.forEach(function (f) {
+      var fichier = f.querySelector('input[type="file"]'), date = f.querySelector('input[type="date"]'), ref = f.querySelector('input[type="checkbox"]');
+      fichier.addEventListener("change", function () {
+        var nom = fichier.files && fichier.files[0] ? fichier.files[0].name : "", m = /(^|\D)(\d{8})(\D|$)/.exec(nom);
+        if (date && m) {                         // date du nom : JJMMAAAA ou AAAAMMJJ
+          var c = m[2], a = /^(19|20)\d\d(0[1-9]|1[0-2])/.test(c) ? [c.slice(0, 4), c.slice(4, 6), c.slice(6)] : [c.slice(4), c.slice(2, 4), c.slice(0, 2)];
+          date.value = a.join("-");
+        }
+        boutons(AJOUT.etat);
+      });
+      f.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var choisi = fichier.files && fichier.files[0];
+        if (!choisi || AJOUT.envoi) return;
+        if (date && !date.value) { dire("vm-alerte", "Indiquer la date de l'export avant d'ajouter la liste linéaire."); return; }
+        var x = new root.XMLHttpRequest(), adresse = "/api/ajouter?emplacement=" + encodeURIComponent(f.getAttribute("data-ajout")) + "&nom=" + encodeURIComponent(choisi.name)
+          + (date ? "&date=" + encodeURIComponent(date.value) : "") + (ref && ref.checked ? "&reference=1" : "");
+        AJOUT.envoi = true; boutons(AJOUT.etat);
+        dire("vm-note vm-ajout-cours", "Envoi du fichier au lanceur de cet ordinateur…");
+        x.open("POST", adresse);
+        x.setRequestHeader("X-EMIP-Ajout", "1"); x.setRequestHeader("Content-Type", "application/octet-stream");
+        x.upload.onprogress = function (e) { if (e.lengthComputable) dire("vm-note vm-ajout-cours", "Envoi du fichier au lanceur de cet ordinateur : " + Math.round(100 * e.loaded / e.total) + " %"); };
+        x.onload = function () {
+          var j = null;
+          try { j = JSON.parse(x.responseText); } catch (e) { j = null; }
+          AJOUT.envoi = false;
+          if (j && j.ok) { fichier.value = ""; AJOUT.suivi = true; rafraichir(); }
+          else { dire("vm-alerte", "<b>Fichier refusé.</b> " + esc(j && j.message ? j.message : "Le lanceur a répondu " + x.status + ".")); boutons(AJOUT.etat); }
+        };
+        x.onerror = function () { AJOUT.envoi = false; dire("vm-alerte", "Le lanceur ne répond pas : vérifier que sa fenêtre est toujours ouverte."); boutons(AJOUT.etat); };
+        x.send(choisi);
+      });
+    });
+    rafraichir();
   }
   function tracerFlux() { dessinerFlux(D, modeReseau(D, st) === "od" ? odVue() : st); }      // carte d'ensemble : celle de l'onglet, ou celle de « Départ et arrivée » tant que rien n'est choisi
   /* ---- cartes dynamiques : zoom, déplacement, fonds de carte (navigateur seulement) */
@@ -3107,7 +3579,7 @@ function demarrer() {
   afficher();
 }
 
-var api = {tableModules: tableModules, lieuPage: lieuPage, pied: pied, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
+var api = {nomOnglet: nomOnglet, methodes: methodes, metListe: metListe, metStatuts: MET_STATUTS, tableModules: tableModules, lieuPage: lieuPage, pied: pied, epidemio: epidemio, ajouts: ajouts, ajoutEnPlace: ajoutEnPlace, ajoutSuivi: ajoutSuivi, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
 root.EMIP_PAGE = api;
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 if (root.document) { if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", demarrer); else demarrer(); }
