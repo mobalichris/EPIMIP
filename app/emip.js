@@ -305,8 +305,10 @@ function carteZones(D, o) {                    // o : {ids, valeurs, libelle, fm
     else if (!connu) { fond = GRIS; manque = true; }
     else if (o.divergent || v > 0) fond = teinte(classe(v));
     else { fond = "#fff"; zero = true; }
-    s += '<path class="zone' + (fond === "#fff" || !o.valeurs ? " vm-z0" : "") + '" d="' + chemin(f) + '" fill="' + fond + '"' + (id === o.accent && !o.accentOr ? ' style="stroke:#1c2330;stroke-width:2.2"' : "") + "><title>"
-      + esc(f.properties.zs_name) + " (" + esc(f.properties.province_name) + ")" + (o.valeurs ? " — " + esc(o.libelle) + " : " + (connu ? fmt(v) : (o.libelleManque || "non disponible")) : "") + "</title></path>";
+    var cz = o.clicZone ? o.clicZone(id) : null;      // [clé d'état, valeur] : la zone se choisit d'un clic ; un second clic sur elle la désélectionne
+    s += '<path class="zone' + (fond === "#fff" || !o.valeurs ? " vm-z0" : "") + (cz ? " vm-zclic" : "") + '" d="' + chemin(f) + '" fill="' + fond + '"' + (id === o.accent && !o.accentOr ? ' style="stroke:#1c2330;stroke-width:2.2"' : "")
+      + (cz ? ' data-clic="1" data-etat="' + esc(cz[0]) + '" data-valeur="' + esc(cz[1]) + '"' : "") + "><title>"
+      + esc(f.properties.zs_name) + " (" + esc(f.properties.province_name) + ")" + (o.valeurs ? " — " + esc(o.libelle) + " : " + (connu ? fmt(v) : (o.libelleManque || "non disponible")) : "") + (cz && o.aideClic ? " — " + esc(o.aideClic) : "") + "</title></path>";
   });
   var traces = 0, ancre = {}, rayon = 4.4;
   D.geo.features.forEach(function (f) { if (f.properties.anchor) ancre[f.properties.zs_id] = plan(f.properties.anchor); });
@@ -358,8 +360,9 @@ function carteZones(D, o) {                    // o : {ids, valeurs, libelle, fm
     var id = f.properties.zs_id, xy = ancre[id];
     if (!o.noeuds.ids.has(id) || !dansVue(xy)) return;
     nNoeuds++;
-    s += '<circle cx="' + xy[0].toFixed(1) + '" cy="' + xy[1].toFixed(1) + '" r="' + rayon + '" fill="#7090bf" stroke="#fff" stroke-width="1.6"' + fixe(xy) + "><title>"
-      + esc(o.noeuds.titre ? o.noeuds.titre(id, f) : f.properties.zs_name) + "</title></circle>";
+    var cn = o.clicZone ? o.clicZone(id) : null;      // le nœud d'une zone cliquable se clique comme la zone
+    s += '<circle cx="' + xy[0].toFixed(1) + '" cy="' + xy[1].toFixed(1) + '" r="' + rayon + '" fill="#7090bf" stroke="#fff" stroke-width="1.6"' + (cn ? ' data-clic="1" data-etat="' + esc(cn[0]) + '" data-valeur="' + esc(cn[1]) + '"' : "")
+      + fixe(xy, cn ? "cursor:pointer" : "") + "><title>" + esc(o.noeuds.titre ? o.noeuds.titre(id, f) : f.properties.zs_name) + (cn && o.aideClic ? " — " + esc(o.aideClic) : "") + "</title></circle>";
   });
   if (o.accent && o.accentOr && dansVue(ancre[o.accent])) {   // nœud de la zone choisie : cerclé d'or, tracé en dernier (une petite zone urbaine disparaît sous ses liens)
     var xa = ancre[o.accent];
@@ -1879,13 +1882,18 @@ function carteFlux(D, st, m, choisie) {
     + (parZone ? (connu ? '<div><div class="vm-kpi-l" style="margin-bottom:5px">Liens affichés</div>' + choix("mobLiens", st.mobLiens || "deux", [["deux", "Arrivées et départs"], ["arrivees", "Arrivées"], ["departs", "Départs"]]) + "</div>" : "")
       : '<div><div class="vm-kpi-l" style="margin-bottom:5px">Liens affichés</div>' + choix("mobNb", st.mobNb === "tous" ? "tous" : String(parseInt(st.mobNb, 10) || 80), [["80", "80 plus forts"], ["200", "200 plus forts"], ["tous", "Tous"]]) + "</div>")
     + "</div>";
+  var rangZone = {};                          // rang de chaque zone dans la matrice : c'est la valeur du choix « Zone à examiner »
+  Object.keys(m.perimeter).forEach(function (i) { if (F.id[i]) rangZone[F.id[i]] = i; });
   h += carteZones(D, {ids: ids, valeurs: valeurs, libelle: libelle, fmt: fmt, divergent: fond === "solde", palette: cm ? ROUGES : null, largeur: 1000, hauteur: 600, cadre: cadre,
     accent: moi, accentOr: true, liens: liens, arcs: true, sens: connu, legendeLiens: legende, noms: premiers,
+    clicZone: function (id) { return rangZone[id] != null ? ["mobZone", String(rangZone[id])] : null; },      // clic sur une zone : ses départs et ses arrivées s'affichent ; second clic : retour à l'ensemble
+    aideClic: connu ? (parZone ? "cliquer pour afficher ses départs et ses arrivées (sur la zone choisie : revenir à l'ensemble)" : "cliquer pour afficher ses départs et ses arrivées") : "cliquer pour afficher ses valeurs",
     noeuds: {ids: noeuds, titre: function (id) { return nom(id) + (valeurs[id] == null ? "" : " — " + libelle + " : " + fmt(valeurs[id])); }}});
   var texte = cm ? "Dégradé : " + basC(cm[1]) + " de chaque zone de santé dans le graphe des flux publiés (" + nf(C.nodes) + " zones, " + nf(C.links) + " liens) — " + cm[3] + ". "
       + "Une zone grisée n'a pas de valeur : elle est absente de la matrice ou n'a aucun flux publié avec une autre zone suivie. "
     : fond === "echanges" ? "Dégradé : volume publié échangé avec la zone choisie, dans les deux sens. " : "Dégradé : total publié par zone (minimum, les flux inférieurs au seuil de publication n'y figurent pas). ";
   if (cm && parZone) { var r = rangCentralite(C, cm[0], moi); texte += r ? nom(moi) + " : " + cm[2](r.v) + ", " + (r.rang === 1 ? "1er" : r.rang + "e") + " rang sur " + nf(r.sur) + " zones. " : nom(moi) + " n'a pas de valeur pour cette mesure. "; }
+  texte = (connu ? "Cliquer sur une zone de la carte affiche ses départs et ses arrivées" : "Cliquer sur une zone de la carte affiche ses valeurs") + (parZone ? " ; cliquer de nouveau sur " + nom(moi) + " revient à l'ensemble des flux. " : ". ") + texte;
   texte += "Chaque zone est placée à son point d'ancrage : la position moyenne de ses villages, pondérée par leur population." + (parZone ? " Les échanges avec les zones hors des provinces suivies ne sont pas tracés ; ils restent dans le tableau." : "");
   return carte(parZone ? "Liens de mobilité de " + nom(moi) : "Liens de mobilité entre zones de santé" + (st.province ? " — " + st.province : ""), h + '<p class="vm-kpi-d">' + esc(texte) + "</p>");
 }
@@ -3606,6 +3614,9 @@ function demarrer() {
   }
   doc.addEventListener("click", function (ev) {
     var t = ev.target.closest("[data-tab],[data-export],button[data-etat],[data-clic]");
+    if (!t && ev.target.closest("svg.vm-carte") && doc.elementsFromPoint) {      // clic sur un lien tracé par-dessus une zone ou un point cliquable : c'est l'élément cliquable situé dessous qui est choisi
+      t = doc.elementsFromPoint(ev.clientX, ev.clientY).filter(function (e) { return e.hasAttribute && e.hasAttribute("data-clic"); })[0] || null;
+    }
     if (!t) return;
     if (t.dataset.tab) { st.tab = t.dataset.tab; try { root.history.replaceState(null, "", "#" + st.tab); } catch (e) { /* adresse inchangée */ } afficher(); root.scrollTo(0, 0); }
     else if (t.dataset.export) {

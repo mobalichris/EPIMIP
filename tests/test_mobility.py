@@ -128,6 +128,7 @@ def test_onglet_mobilite_avec_et_sans_sens(tmp_path):
     assert "Zone de départ" in b["textes"]["mobilite"]
     # la note « Fichier : … » et les boutons de choix du fichier ont été retirés de l'onglet Mobilité (demande du 21/12) : le sens déclaré et la matrice de référence se lisent dans l'onglet Méthodes
     assert "Fichier : " not in b["textes"]["mobilite"] and 'data-etat="matrix"' not in b["textes"]["mobilite"] and "n'est pas encore importé" not in b["textes"]["mobilite"]
+    assert b["mobiliteClic"] is None                                                               # ce projet d'essai n'a pas de carte : rien à cliquer (le clic est vérifié dans test_hub_detection)
     methode = b["methodes"]["textes"][3]
     assert "déclaré par le nom du fichier, non vérifié" in methode and "début de l'épidémie" in methode
     etats = {m[1]: m[2] for m in d["modules"]}

@@ -375,6 +375,17 @@ bilan.methodes = (() => {
           ouvrir: pages.map((r) => [...r.page.matchAll(/class="vm-btn" data-tab="([a-z]+)">/g)].map((m) => m[1])), onglets: page.TABS.map((t) => t[0]),
           commandes: liste.map((m) => m.commandes), textes: pages.map((r) => r.page), export: pages.every((r) => r.page.indexOf("data-export") < 0)};
 })();
+// onglet Mobilité (demande du 21/12) : un clic sur une zone de la carte la choisit — ses départs et ses arrivées s'affichent ; les autres cartes n'ont pas de zone cliquable
+bilan.mobiliteClic = (() => {
+  if (!D.mobility || !D.mobility.length || !D.geo || !D.population) return null;
+  const vue = (plus) => page.rendre(D, Object.assign(page.etatInitial(), {tab: "mobilite"}, plus || {})).page;
+  const zones = (h) => [...h.matchAll(/<path class="zone[^"]*vm-zclic" d="[^"]*" fill="[^"]*"(?: style="[^"]*")? data-clic="1" data-etat="mobZone" data-valeur="([0-9]+)"><title>([^<]*)</g)].map((m) => [m[1], m[2].split(" (")[0]]);
+  const defaut = vue(), cliquables = zones(defaut), premiere = cliquables[0] || null, choisie = premiere ? vue({mobZone: premiere[0]}) : "";
+  return {cliquables: cliquables.length, zones: (defaut.match(/<path class="zone/g) || []).length, noeuds: (defaut.match(/<circle[^>]*data-clic="1" data-etat="mobZone"/g) || []).length,
+          premiere, titres: premiere ? titresDe(choisie) : null, aide: /Cliquer sur une zone de la carte affiche ses (départs et ses arrivées|valeurs)/.test(defaut), retour: /cliquer de nouveau sur [^<]* revient à l'ensemble des flux/.test(choisie),
+          encoreCliquable: premiere ? zones(choisie).some((z) => z[0] === premiere[0]) : null,
+          ailleurs: page.TABS.filter((o) => o[0] !== "mobilite").filter((o) => /vm-zclic|data-etat="mobZone"/.test(page.rendre(D, Object.assign(page.etatInitial(), {tab: o[0]})).page)).map((o) => o[0])};
+})();
 // calendriers (demande du 21/12) : deux champs de date « Du » et « Au » à la place des listes de semaines ; un jour désigne la semaine qui le contient
 bilan.calendriers = (() => {
   const w = (D.epi || {}).weeks || [], f = (plus) => page.rendre(D, Object.assign(page.etatInitial(), plus || {})).filtres;

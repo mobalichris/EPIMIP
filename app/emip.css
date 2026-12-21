@@ -179,6 +179,7 @@ pre.vm-code{background:#1c2330;color:#e8ecf3;border-radius:6px;padding:10px 12px
 svg text{font-family:var(--sans)}
 .zone{stroke:#5b6675;stroke-width:.8}
 .zone:hover{stroke:#1c2330;stroke-width:1.8}
+.vm-zclic{cursor:pointer}      /* zone qui se choisit d'un clic (onglet Mobilité) */
 /* onglet Méthodes : sommaire à gauche, une méthode à droite */
 .vm-met{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start;margin-top:10px}
 .vm-met-menu{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);background:#fff;overflow:hidden;position:sticky;top:8px}
