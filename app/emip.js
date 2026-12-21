@@ -6,7 +6,8 @@ var d3 = root.d3 || (typeof require === "function" ? require("./lib/d3.min.js") 
 
 var TABS = [["apercu", "Vue d'ensemble"], ["reseau", "Routes et trajets"], ["mobilite", "Mobilité"], ["hubs", "Zones carrefours"],      // noms choisis par l'utilisateur le 21/12/2026 (avant : « Réseau », « Hubs ») ; « Population » est un sous-bouton de l'onglet « reseau » (18/12/2026)
             ["controle", "Points de contrôle"], ["risque", "Risque"], ["surveillance", "Surveillance"], ["suivi", "Suivi"], ["donnees", "Données"], ["methodes", "Méthodes"]];
-var BLEUS = ["#deebf7", "#9ecae1", "#6baed6", "#3182bd", "#08519c"], GRIS = "#e1e4e9";
+var BLEUS = ["#c6dbef", "#8cc0dd", "#4f9bcb", "#1f6fb5", "#08306b"], GRIS = "#d3d8e0";      // teintes renforcées le 21/12/2026 (cartes jugées trop pâles)
+var LIMITE = "#5b6675", LIMITE_FOND = "#2b3442", LIMITE_HORS = "#aab2be";      // limites des zones et des aires : sans fond de carte, sur un fond de carte, hors de la sélection
 var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 var EXPORTS = {};
 var LIBELLES = {rattachee: "retrouvée dans le référentiel", hors_zone_etude: "hors des provinces suivies", inconnue: "non retrouvée", ambigue: "nom ambigu", autre_province: "retrouvée dans une autre province",
@@ -256,11 +257,11 @@ function carteZones(D, o) {                    // o : {ids, valeurs, libelle, fm
     + '" style="width:100%;height:auto;background:#f9fafb;border-radius:6px"><g class="vm-zoom">';
   feats.forEach(function (f) {
     var id = f.properties.zs_id, v = val[id], connu = v != null, fond;
-    if (!o.valeurs) fond = "#eef1f6";
+    if (!o.valeurs) fond = "#e3e8f0";
     else if (!connu) { fond = GRIS; manque = true; }
     else if (o.divergent || v > 0) fond = teinte(classe(v));
     else { fond = "#fff"; zero = true; }
-    s += '<path class="zone" d="' + chemin(f) + '" fill="' + fond + '"' + (id === o.accent && !o.accentOr ? ' style="stroke:#1c2330;stroke-width:2.2"' : (fond === "#fff" || !o.valeurs ? ' style="stroke:#c9ced6"' : "")) + "><title>"
+    s += '<path class="zone' + (fond === "#fff" || !o.valeurs ? " vm-z0" : "") + '" d="' + chemin(f) + '" fill="' + fond + '"' + (id === o.accent && !o.accentOr ? ' style="stroke:#1c2330;stroke-width:2.2"' : "") + "><title>"
       + esc(f.properties.zs_name) + " (" + esc(f.properties.province_name) + ")" + (o.valeurs ? " — " + esc(o.libelle) + " : " + (connu ? fmt(v) : (o.libelleManque || "non disponible")) : "") + "</title></path>";
   });
   var traces = 0, ancre = {}, rayon = 4.4;
@@ -400,7 +401,7 @@ function carteAires(Z, valeurs, libelle, fmt, avecChiffre) { // aires de santé 
     var v = valeurs[i], d = "", sx = 0, sy = 0, n = 0;
     a[2].forEach(function (pol, p) { pol.forEach(function (r, q) { for (var k = 0; k < r.length; k += 2) { d += (k ? "L" : "M") + X(r[k]) + "," + Y(r[k + 1]); if (!p && !q) { sx += +X(r[k]); sy += +Y(r[k + 1]); n++; } } d += "Z"; }); });
     if (v == null) manque = true; else if (!(v > 0)) zero = true;
-    s += '<path class="vm-aire" d="' + d + '" fill-rule="evenodd" fill="' + (v == null ? GRIS : v > 0 ? teinte(classe(v)) : "#fff") + '" stroke="#8d97a5" stroke-width=".7"><title>' + esc(a[1]) + " — " + esc(libelle) + " : " + (v == null ? "non disponible" : fmt(v)) + "</title></path>";
+    s += '<path class="vm-aire' + (v === 0 ? " vm-z0" : "") + '" d="' + d + '" fill-rule="evenodd" fill="' + (v == null ? GRIS : v > 0 ? teinte(classe(v)) : "#fff") + '" stroke="' + LIMITE + '" stroke-width=".9"><title>' + esc(a[1]) + " — " + esc(libelle) + " : " + (v == null ? "non disponible" : fmt(v)) + "</title></path>";
     if (Z.aires.length <= 30 && n) noms += '<text x="' + (sx / n).toFixed(1) + '" y="' + (sy / n).toFixed(1) + '" text-anchor="middle" font-size="10.5" fill="#1c2330" stroke="#fff" stroke-width="2.6" paint-order="stroke" pointer-events="none"' + fixe([sx / n, sy / n]) + ">" + esc(a[1]) + "</text>"
       + (avecChiffre && v != null ? '<text x="' + (sx / n).toFixed(1) + '" y="' + (sy / n + 12.5).toFixed(1) + '" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1c2330" stroke="#fff" stroke-width="2.8" paint-order="stroke" pointer-events="none"' + fixe([sx / n, sy / n]) + ">" + esc(fmt(v)) + "</text>" : "");
   });
@@ -424,7 +425,7 @@ function cartePoints(D, pts, province) {
   var feats = D.geo.features.filter(function (f) { return !province || f.properties.province_name === province; });
   var W = 760, H = 470, id = d3.geoIdentity().reflectY(true).fitExtent([[6, 6], [W - 6, H - 6]], {type: "FeatureCollection", features: feats}), chemin = d3.geoPath(id);
   var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Carte des points de contrôle" style="width:100%;height:auto;background:#f9fafb;border-radius:6px">';
-  feats.forEach(function (f) { s += '<path d="' + chemin(f) + '" fill="#eef1f6" stroke="#fff" stroke-width=".6"/>'; });
+  feats.forEach(function (f) { s += '<path d="' + chemin(f) + '" fill="#e3e8f0" stroke="' + LIMITE + '" stroke-width=".7"/>'; });
   pts.forEach(function (p) {
     var xy = id([p.lon, p.lat]);
     if (!xy || xy[0] < 0 || xy[0] > W || xy[1] < 0 || xy[1] > H) return;
@@ -467,7 +468,7 @@ function enTete(D) {
   var lignes = String(m.title || "").split(" : ");        // « Système de Gestion de l'Incident MVE 17 : Epidemic Mobility Intelligence Platform » : une ligne par partie
   return (m.logo ? '<img class="vm-logo" src="' + esc(m.logo) + '" alt="Sceau de la Présidence de la République">' : "")
     + '<div><div class="vm-eyebrow">' + esc(m.surtitle) + '</div><h1 class="vm-title">'
-    + lignes.map(function (l) { return '<span class="vm-title-l">' + esc(l) + "</span>"; }).join("") + '</h1><p class="vm-sub">' + esc(m.subtitle)
+    + lignes.map(function (l, i) { return '<span class="vm-title-l' + (i && i === lignes.length - 1 ? " vm-title-nom" : "") + '">' + esc(l) + "</span>"; }).join("") + '</h1><p class="vm-sub">' + esc(m.subtitle)      // dernière ligne : le nom de l'outil, en bleu (demande du 21/12)
     + (m.data_date_fr ? " · " + esc(m.data_date_fr) : "") + "</p></div>";
 }
 function onglets(st) {
@@ -541,15 +542,9 @@ function apercu(D, st) {
       + (D.epi.unreadable ? "" : carte("Cas confirmés par semaine", serieHebdo(serieEpi(D, st, e, "cases"), {titre: "Cas confirmés par semaine de rapportage ; barre vide : semaine incomplète", couleur: "#c1272d", barres: true})));
   var synthese = "";
   if (D.geo) {
-    var fondS = null, liensS = [], mRef = D.mobility.find(function (x) { return x.reference && x.orientation; });
+    var fondS = null;                         // les 40 flux de mobilité tracés en gris sur cette carte ont été retirés (demande du 21/12) ; ils restent dans l'onglet Mobilité
     if (e && !D.epi.unreadable) { fondS = {}; ids.forEach(function (id) { fondS[id] = e.parZone[id] ? e.parZone[id].cases : 0; }); }
-    if (mRef && D.population) {
-      var FS = fluxMatrice(D, mRef), ld = mRef.orientation !== "row_destination";
-      liensS = mRef.links.filter(function (l) { return l[0] !== l[1] && ids.has(FS.id[l[0]]) && ids.has(FS.id[l[1]]); }).sort(function (x, y) { return y[2] - x[2]; }).slice(0, 40)
-        .map(function (l) { return {a: FS.id[ld ? l[0] : l[1]], b: FS.id[ld ? l[1] : l[0]], v: l[2], c: "#5b6675", t: "Flux publié : " + nf(l[2])}; });
-    }
-    synthese = carte("Carte de synthèse" + (fondS ? " : cas confirmés, flux et points de contrôle" : ""), carteZones(D, {ids: ids, valeurs: fondS, libelle: "Cas confirmés", liens: liensS, points: pcCliquables(D, pts, st), accent: st.zone || null,
-      legendeLiens: "En gris : les " + liensS.length + " flux de mobilité les plus forts (matrice de référence), amincis vers la zone d'arrivée."}) + pcFicheSous(D, st));
+    synthese = carte("Carte de synthèse" + (fondS ? " : cas confirmés et points de contrôle" : ""), carteZones(D, {ids: ids, valeurs: fondS, libelle: "Cas confirmés", points: pcCliquables(D, pts, st), accent: st.zone || null}) + pcFicheSous(D, st));
   }
   h += synthese ? '<div class="vm-grid2"><div class="vm-col">' + gauche + '</div><div class="vm-col">' + synthese + "</div></div>" : '<div class="vm-col">' + gauche + "</div>";      // le tableau « État des modules » a été retiré de cet onglet (demande du 19/12)
   return h;                                    // la note de bas d'onglet (« Seules des valeurs calculées… ») a été retirée (demande du 21/12)
@@ -660,7 +655,7 @@ function nonCalcule(D, titre, etapes, texte, regles) {
 }
 /* ---------------------------------------------------------------- cartes du réseau : tronçons d'une zone de santé, flux d'ensemble (fichiers chargés à la demande) */
 var MESURES = [["flux", "Flux de mobilité"], ["fluxZone", "Flux propre à la zone"], ["vitesse", "Vitesse équivalente"], ["temps", "Temps de parcours"], ["population", "Population rattachée"], ["classe", "Classe de voie"]];
-var TEINTES = {vitesse: ["#c1272d", "#e08a3c", "#d9b92e", "#5a9bd4", "#08519c"], sequence: ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c"], classe: ["#8a2f14", "#1f4e9e", "#6b8e23", "#9aa3b0"],
+var TEINTES = {vitesse: ["#c1272d", "#e08a3c", "#d9b92e", "#5a9bd4", "#08519c"], sequence: ["#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08306b"], classe: ["#8a2f14", "#1f4e9e", "#6b8e23", "#9aa3b0"],
   flux: ["#f6c88f", "#f29a4a", "#e2632a", "#c1272d", "#7a0f1f"]};
 var EPAISSEURS_FLUX = [0.8, 1.4, 2.2, 3.3, 4.8];
 var GROUPES = [["Routes principales", /^(motorway|trunk|primary|secondary|tertiary)/], ["Voies locales", /^(unclassified|residential|service|road|living_street)/], ["Pistes", /^track/], ["Sentiers et autres", /./]];
@@ -849,12 +844,12 @@ function dessinerReseau(D, st) {               // navigateur seulement
     c.beginPath();
     a[2].forEach(function (pol) { pol.forEach(function (r) { for (var k = 0; k < r.length; k += 2) { if (k) c.lineTo(X(r[k] / 1e5), Y(r[k + 1] / 1e5)); else c.moveTo(X(r[k] / 1e5), Y(r[k + 1] / 1e5)); } c.closePath(); }); });
     c.fillStyle = ia >= 0 && i !== ia ? "#eef0f4" : "#f6f8fb"; c.globalAlpha = p.voile; c.fill("evenodd"); c.globalAlpha = 1;
-    c.strokeStyle = i === ia ? "#1f4e9e" : "#b4bcc8"; c.lineWidth = i === ia ? 2 : 0.8; c.stroke();
+    c.strokeStyle = i === ia ? "#1f4e9e" : (p.voile < 1 ? LIMITE_FOND : LIMITE); c.lineWidth = i === ia ? 2.2 : 1; c.stroke();
   });
   var trait = function (e) { c.beginPath(); c.moveTo(X(e.xy[0]), Y(e.xy[1])); for (var k = 2; k < e.xy.length; k += 2) c.lineTo(X(e.xy[k]), Y(e.xy[k + 1])); c.stroke(); };
   var decalage = cl.bornes ? 4 - cl.bornes.length : 0;      // moins de cinq classes : les plus lourdes gardent les traits les plus épais
   if (ia >= 0) {                               // tronçons des autres aires : en retrait ; leur flux reste lisible, estompé, pour suivre les axes au-delà de l'aire
-    c.strokeStyle = "#d3d8e0"; c.lineWidth = 0.6;
+    c.strokeStyle = "#b4bcc8"; c.lineWidth = 0.7;
     var voisins = E.filter(function (e) { return e.a !== ia; });
     voisins.forEach(function (e) { if (!estFlux(mesure) || cl.rang(e) < 0) trait(e); });
     if (estFlux(mesure)) {
@@ -868,7 +863,7 @@ function dessinerReseau(D, st) {               // navigateur seulement
   var fin = choisis.length > 6000 ? 0.7 : 1, ordre = Object.keys(parRang).map(Number).sort(function (a, b) { return mesure === "classe" ? b - a : a - b; });
   ordre.forEach(function (r) {                 // les tronçons les plus lourds sont tracés en dernier, au-dessus des autres
     var poids = mesure === "classe" ? 3 - r : r;
-    c.strokeStyle = r < 0 ? (estFlux(mesure) ? "#c9ced6" : "#aab2be") : cl.teintes[r];
+    c.strokeStyle = r < 0 ? (estFlux(mesure) ? "#aab2be" : "#8d97a5") : cl.teintes[r];
     c.lineWidth = r < 0 ? (estFlux(mesure) ? 0.6 : 0.8) * fin : estFlux(mesure) ? EPAISSEURS_FLUX[Math.min(4, r + decalage)] * (fin < 1 ? 0.85 : 1) : (0.9 + 0.55 * poids) * fin;
     parRang[r].forEach(trait);
   });
@@ -899,7 +894,7 @@ function dessinerFlux(D, st) {                 // navigateur seulement : carte d
     var dans = ids.has(f.properties.zs_id);
     c.beginPath();
     anneaux(f.geometry).forEach(function (r) { r.forEach(function (q, k) { if (k) c.lineTo(X(q[0]), Y(q[1])); else c.moveTo(X(q[0]), Y(q[1])); }); c.closePath(); });
-    c.fillStyle = dans ? "#f6f8fb" : "#eceff3"; c.globalAlpha = p.voile; c.fill("evenodd"); c.globalAlpha = 1; c.strokeStyle = dans ? "#b4bcc8" : "#d5dae2"; c.lineWidth = 0.7; c.stroke();
+    c.fillStyle = dans ? "#f6f8fb" : "#eceff3"; c.globalAlpha = p.voile; c.fill("evenodd"); c.globalAlpha = 1; c.strokeStyle = dans ? (p.voile < 1 ? LIMITE_FOND : LIMITE) : LIMITE_HORS; c.lineWidth = 0.9; c.stroke();
   });
   var ip = st.province ? XF.provinces.indexOf(st.province) : -1, E = fluxEnsemble(XF), choisis = ip < 0 ? E : E.filter(function (e) { return e.p === ip; });
   var cf = classesFlux(d3.max(choisis, function (e) { return e.F; }) || 0), decalage = 4 - cf.bornes.length;
@@ -1115,7 +1110,7 @@ function dessinerOD(D, st) {                   // navigateur seulement
   if (!isFinite(x0)) return;
   var p = cadre(toile, x0, x1, y0, y1), c = p.c, PX = p.X, PY = p.Y;
   var contour = function (f) { c.beginPath(); anneaux(f.geometry).forEach(function (q) { q.forEach(function (pt, k) { if (k) c.lineTo(PX(pt[0]), PY(pt[1])); else c.moveTo(PX(pt[0]), PY(pt[1])); }); c.closePath(); }); };
-  D.geo.features.forEach(function (f) { contour(f); c.fillStyle = "#f6f8fb"; c.globalAlpha = p.voile; c.fill("evenodd"); c.globalAlpha = 1; c.strokeStyle = "#cdd3dc"; c.lineWidth = 0.6; c.stroke(); });
+  D.geo.features.forEach(function (f) { contour(f); c.fillStyle = "#f6f8fb"; c.globalAlpha = p.voile; c.fill("evenodd"); c.globalAlpha = 1; c.strokeStyle = p.voile < 1 ? LIMITE_FOND : "#7a8494"; c.lineWidth = 0.8; c.stroke(); });
   D.geo.features.forEach(function (f) { var id = f.properties.zs_id; if (arrivees.has(id) && !departs.has(id)) { contour(f); c.fillStyle = brun[0]; c.fill("evenodd"); c.strokeStyle = brun[1]; c.lineWidth = arrivees.size === 1 ? 2.4 : 1; c.stroke(); } });
   D.geo.features.forEach(function (f) { if (departs.has(f.properties.zs_id)) { contour(f); c.fillStyle = bleu[0]; c.fill("evenodd"); c.strokeStyle = bleu[1]; c.lineWidth = departs.size === 1 ? 2.4 : 1; c.stroke(); } });
   var cf = classesFlux(r.max), decalage = 4 - cf.bornes.length, lots = {};
@@ -1401,10 +1396,10 @@ function dessinerCouches(D, st) {              // navigateur seulement : carte �
     var id = f.properties.zs_id, dans = ids.has(id), v = cc.val[id];
     c.beginPath();
     anneaux(f.geometry).forEach(function (r) { r.forEach(function (q, k) { if (k) c.lineTo(X(q[0]), Y(q[1])); else c.moveTo(X(q[0]), Y(q[1])); }); c.closePath(); });
-    if (on("cas") && dans) { c.fillStyle = v == null ? GRIS : v > 0 ? cc.teinte(cc.classe(v)) : "#fff"; c.globalAlpha = fond ? (v > 0 ? 0.6 : v == null ? 0.35 : 0.1) : 1; }
+    if (on("cas") && dans) { c.fillStyle = v == null ? GRIS : v > 0 ? cc.teinte(cc.classe(v)) : "#fff"; c.globalAlpha = fond ? (v > 0 ? 0.8 : v == null ? 0.45 : 0.15) : 1; }
     else { c.fillStyle = dans ? "#f6f8fb" : "#eceff3"; c.globalAlpha = p.voile; }
     c.fill("evenodd"); c.globalAlpha = 1;
-    c.strokeStyle = dans ? (fond ? "#6b7686" : "#b4bcc8") : "#d5dae2"; c.lineWidth = id === st.zone ? 2.2 : 0.7; c.stroke();
+    c.strokeStyle = dans ? (fond ? LIMITE_FOND : LIMITE) : LIMITE_HORS; c.lineWidth = id === st.zone ? 2.4 : 0.9; c.stroke();
   });
   var F = on("reseau") ? fluxCouche(D, st) : null;
   if (F) {                                      // réseau : épaisseur et teinte selon le flux porté
@@ -1756,7 +1751,7 @@ function fluxMatrice(D, m) {                   // zone de santé de chaque libel
   return (m._f = {id: id, dep: ligneDepart ? ligne : colonne, arr: ligneDepart ? colonne : ligne, presentes: new Set(Object.keys(id).map(function (i) { return id[i]; }).filter(Boolean))});
 }
 /* ---------------------------------------------------------------- centralité des zones (graphe des flux publiés) et carte des liens de mobilité */
-var ROUGES = ["#fdeae0", "#f8c5ae", "#ee9679", "#dc614a", "#b8301f"];
+var ROUGES = ["#fbd3c1", "#f5a488", "#e66f55", "#c8402f", "#8e1b14"];
 var pctC = function (d) { return function (v) { return nf(100 * v, d) + " %"; }; }, basC = function (t) { return t.charAt(0).toLowerCase() + t.slice(1); };
 var CENTRALITES = [                            // [clé, libellé, format, définition]
   ["pagerank", "Fréquentation (PageRank)", pctC(2), "part du temps qu'un voyageur qui suivrait les flux publiés au hasard passerait dans la zone"],

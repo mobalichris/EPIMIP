@@ -360,8 +360,10 @@ def test_page_rendue_sans_defaut(tmp_path):
     assert "Chiffres — Province : Ituri" in pop and "Carte — Province : Ituri" in pop and pop.count("<table") == 1 and "Population par sexe non calculée" in pop and "Hommes" in pop
     # en-tête : surtitre, puis le titre sur deux lignes (nom du système, nom de l'outil), puis le sous-titre ; l'emblème à gauche quand il est déposé
     e = b["entete"]
-    assert e.index("Task Force Présidentielle Ebola 17") < e.index('<span class="vm-title-l">Système de Gestion') < e.index('<span class="vm-title-l">Epidemic Mobility Intelligence Platform</span>') < e.index("Mobilité humaine")
-    assert e.count('class="vm-title-l"') == 2 and " : Epidemic" not in e
+    assert e.index("Task Force Présidentielle Ebola 17") < e.index('<span class="vm-title-l">Système de Gestion') < e.index('<span class="vm-title-l vm-title-nom">Epidemic Mobility Intelligence Platform</span>') < e.index("Mobilité humaine")
+    # le nom de l'outil (dernière ligne du titre) est en bleu (demande du 21/12) ; la ligne du système garde sa couleur
+    assert e.count('class="vm-title-l') == 2 and e.count("vm-title-nom") == 1 and " : Epidemic" not in e
+    assert ".vm-title-nom{color:#2f66d0}" in (RACINE / "app" / "emip.css").read_text(encoding="utf-8")
     assert b["enteteLogo"].startswith('<img class="vm-logo" src="assets/embleme.png"') and b["enteteLogo"].endswith(e)
     assert "Task Force Présidentielle Ebola 17" in b["entete"] and "Epidemic Mobility Intelligence Platform" in b["entete"] and "16 décembre 2026" in b["entete"] and "<img" not in b["entete"]
     attendu = sum(10 + i + 4 + 20 for i in range(11)) + 2
@@ -372,6 +374,8 @@ def test_page_rendue_sans_defaut(tmp_path):
     # et les onglets non calculés gardent leur tableau « État des modules concernés »
     apercu = b["textes"]["apercu"]
     assert b["modulesApercu"] is False and "État des modules" not in apercu and "<table" not in apercu
+    # carte de synthèse : les flux de mobilité en gris ont été retirés (demande du 21/12) ; restent les cas confirmés et les points de contrôle
+    assert "Carte de synthèse : cas confirmés et points de contrôle" in apercu and "flux de mobilité les plus forts" not in apercu and "En gris" not in apercu
     assert "Alertes notifiées par semaine" in apercu and "Cas confirmés par semaine" in apercu and "Carte de synthèse" in apercu and "Seules des valeurs calculées" not in apercu and b["noteApercu"] is False
     assert all("État des modules concernés" in b["textes"][onglet] for onglet in ("reseau", "hubs", "risque"))
     assert "Contrôle non lancé" in b["textes"]["population"] and "non disponible" in b["textes"]["population"]        # zone sans population : grisée, pas à zéro

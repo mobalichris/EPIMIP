@@ -84,6 +84,13 @@ textes sont dans `config/settings.yaml`, bloc `interface.footer` (noms, équipe,
 `python -m src.monitoring.dashboard_export`. Sans ce bloc, la page n'a pas de bas de page ; une adresse ou un lien mal formés ne sont pas écrits. Le sceau est celui de
 l'en-tête. La mention de licence est un choix de l'utilisateur ; le texte de la licence n'est pas dans le projet (pas de fichier `LICENSE`).
 
+Cartes plus contrastées (demande du 21/12/2026) : les limites des zones et des aires sont tracées en gris foncé (elles étaient blanches ou gris très clair), les
+teintes des cartes par zone sont plus franches (`BLEUS`, `ROUGES`, `GRIS` dans `app/emip.js`), et sur un fond de carte les couleurs sont plus opaques
+(`.vm-avec-fond` dans `app/emip.css` : 0,8 au lieu de 0,58 ; une unité à zéro laisse voir le fond) tandis que le fond est un peu désaturé. Les cartes du réseau
+(toile) suivent : limites `LIMITE`, `LIMITE_FOND`, `LIMITE_HORS`. Les classes, les seuils et les valeurs ne changent pas.
+Vue d'ensemble : la carte de synthèse ne trace plus les 40 flux de mobilité en gris (même demande) ; elle montre les cas confirmés et les points de contrôle.
+En-tête : le nom de l'outil (dernière ligne du titre) est en bleu, celui du bas de page (`.vm-title-nom`).
+
 Ce qui part (liste blanche) : `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `Ouvrir EMIP.command`,
 `Partager EMIP.command`, `index.html`, la page (`app/index.html`, `app/emip.js`, `app/emip.css`, `app/lib/d3.min.js`, le sceau de
 l'en-tête `app/assets/embleme.png`), `config/`,
