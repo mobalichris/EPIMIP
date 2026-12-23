@@ -5,7 +5,7 @@
 var d3 = root.d3 || (typeof require === "function" ? require("./lib/d3.min.js") : null);
 
 var TABS = [["apercu", "Vue d'ensemble"], ["reseau", "Routes et trajets"], ["mobilite", "Mobilité"], ["hubs", "Zones carrefours"],      // noms choisis par l'utilisateur le 21/12/2026 (avant : « Réseau », « Hubs ») ; « Population » est un sous-bouton de l'onglet « reseau » (18/12/2026)
-            ["controle", "Points de contrôle"], ["risque", "Risque"], ["surveillance", "Surveillance"], ["suivi", "Suivi"], ["donnees", "Données"], ["methodes", "Méthodes"]];
+            ["controle", "Points de contrôle"], ["risque", "Risque"], ["surveillance", "Surveillance"], ["suivi", "Suivi"], ["analyses", "Analyses"], ["donnees", "Données"], ["methodes", "Méthodes"]];      // « Analyses » : demande du 23/12/2026
 var BLEUS = ["#c6dbef", "#8cc0dd", "#4f9bcb", "#1f6fb5", "#08306b"], GRIS = "#d3d8e0";      // teintes renforcées le 21/12/2026 (cartes jugées trop pâles)
 var LIMITE = "#5b6675", LIMITE_FOND = "#2b3442", LIMITE_HORS = "#aab2be";      // limites des zones et des aires : sans fond de carte, sur un fond de carte, hors de la sélection
 var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -263,7 +263,7 @@ function choixFond(st) {                       // un seul choix pour toutes les 
   return h + "</div>";
 }
 function aideFond(st) {                         // pourquoi le fond demandé ne peut pas s'afficher et quoi faire : affiché en tête de page quand un bouton de fond indisponible est cliqué
-  if (!st.fondAide || st.tab === "donnees" || st.tab === "methodes") return "";
+  if (!st.fondAide || st.tab === "donnees" || st.tab === "methodes" || st.tab === "analyses") return "";
   var fermer = ' <button type="button" class="vm-btn" data-etat="fondAide" data-valeur="">Fermer ce message</button>';
   if (st.fondAide === "google") return '<div class="vm-alerte vm-aide"><b>Fond Google : il manque votre clé.</b> Google ne donne ses fonds de carte qu\'avec une clé Google Maps Platform (service « Map Tiles API », compte Google Cloud avec facturation). '
     + "Écrire cette clé entre les guillemets du fichier <code>app/carte_cles.js</code>, puis recharger la page" + (pageFichier() ? ", ouverte avec « Ouvrir EMIP.command »" : "") + ". Le fond OpenStreetMap ne demande aucune clé." + fermer + "</div>";
@@ -533,7 +533,7 @@ function selecteur(cle, libelle, valeur, options) {
     return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(valeur == null ? "" : valeur) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></label>";
 }
 function filtres(D, st) {
-  if (st.tab === "methodes") return "";                 // les méthodes ne dépendent ni de la province, ni de la zone, ni du fond de carte
+  if (st.tab === "methodes" || st.tab === "analyses") return "";      // les méthodes et le diagnostic des analyses ne dépendent ni de la province, ni de la zone, ni du fond de carte
   var provs = D.meta.provinces || [], h = selecteur("province", "Province", st.province, [["", "Les " + provs.length + " provinces"]].concat(provs.map(function (p) { return [p, p]; })));
   if (D.population) {
     var zs = D.population.zones.filter(function (z) { return !st.province || z[2] === st.province; }).map(function (z) { return [z[0], z[1] + (st.province ? "" : " (" + z[2] + ")")]; })
@@ -3456,9 +3456,56 @@ function methodes(D, st) {
   return note("Une méthode à la fois : ce qu'elle mesure, les données qu'elle utilise, le calcul pas à pas, ses réglages avec leur statut, et ses limites. Les valeurs des réglages sont lues dans les résultats de l'outil.")
     + '<div class="vm-met">' + menu + '<div class="vm-met-corps">' + tete + blocs + commandes + "</div></div>";
 }
-var SECTIONS = {controle: controle, apercu: apercu, population: population, reseau: reseau, mobilite: mobilite, hubs: hubs, risque: risque, surveillance: surveillance, suivi: suivi, donnees: donnees, methodes: methodes};
+/* Onglet « Analyses » (demande du 23/12/2026) : les treize analyses du protocole « Système intégré d'analyse de la mobilité humaine ».
+   Le protocole interdit de lancer une analyse avant l'examen des données et la validation de l'utilisateur : l'onglet montre donc le diagnostic
+   (config/analyses.yaml : ce que les données de l'outil permettent, ce qui manque, la prochaine étape) et AUCUN résultat tant qu'une analyse n'est pas faite. */
+var ANA_ETATS = {realisable: "Réalisable avec les données actuelles", partiel: "Réalisable en partie", non_realisable: "Non réalisable avec les données actuelles"};
+function anaListe(D) { var A = D.analyses; return A && A.items && A.items.length ? A.items : []; }
+function anaResultats(D, st, a) {             // résultats d'une analyse faite : indicateurs d'ensemble, carte et tableau par zone de santé, limites, fichiers
+  var R = a.results, inds = R.indicators, ind = inds.filter(function (i) { return i.key === (st || {}).anaInd; })[0] || inds[0];
+  var dec = function (i) { return i.unit === "%" ? 1 : 0; }, unite = function (i) { return i.unit ? " (" + i.unit + ")" : ""; };
+  var zs = (D.population ? D.population.zones : []).filter(function (z) { return R.zones[z[0]]; }), valeurs = {};
+  zs.forEach(function (z) { var v = R.zones[z[0]][ind.key]; if (v != null) valeurs[z[0]] = v; });
+  return carte("Résultats" + (R.date ? " — analyse faite le " + dateFr(R.date) : ""), (R.summary ? '<p class="vm-met-quoi">' + esc(R.summary) + "</p>" : "")
+      + kpis(R.kpis.map(function (k) { return {l: k.label, v: k.value, d: k.note, vide: "Non disponible"}; })))
+    + (zs.length ? carte("Carte par zone de santé", choix("anaInd", ind.key, inds.map(function (i) { return [i.key, i.label]; }))
+        + choroplethe(D, valeurs, new Set(zs.map(function (z) { return z[0]; })), ind.label + unite(ind), function (v) { return nf(v, dec(ind)); }))
+      + carte("Tableau par zone de santé", tableau("analyse_" + a.code, [["Province"], ["Zone de santé"]].concat(inds.map(function (i) { return [i.label + unite(i), true, dec(i)]; })),
+          zs.map(function (z) { return [z[2], z[1]].concat(inds.map(function (i) { return R.zones[z[0]][i.key]; })); }), 30)) : "")
+    + (R.limits.length ? metBloc(["Limites à connaître", "liste", R.limits]) : "") + (R.files.length ? metBloc(["Fichiers de l'analyse", "liste", R.files]) : "");
+}
+function analyses(D, st) {
+  var liste = anaListe(D), A = D.analyses || {};
+  if (!liste.length) return note("Le diagnostic des analyses n'a pas été lu (config/analyses.yaml) : relancer python -m src.monitoring.dashboard_export.");
+  var choisi = liste.filter(function (a) { return a.code === (st || {}).anaVue; })[0] || null;
+  var etat = function (a) { return '<span class="vm-ana-etat vm-ana-' + esc(a.status) + '">' + esc(ANA_ETATS[a.status] || a.status) + "</span>"; };
+  var menu = '<nav class="vm-met-menu" aria-label="Analyses"><button type="button" data-etat="anaVue" data-valeur="" aria-pressed="' + !choisi + '"><span class="vm-met-n">•</span>Les treize analyses</button>'
+    + liste.map(function (a, i) { return '<button type="button" data-etat="anaVue" data-valeur="' + esc(a.code) + '" aria-pressed="' + (!!choisi && a.code === choisi.code) + '"><span class="vm-met-n">' + (i + 1) + "</span>" + esc(a.short) + "</button>"; }).join("") + "</nav>";
+  var corps;
+  if (!choisi) {
+    var combien = function (s) { return liste.filter(function (a) { return a.status === s; }).length; };
+    corps = kpis([{l: "Analyses prévues", v: nf(liste.length), d: "protocole d'analyse de la mobilité humaine"},
+                  {l: "Réalisables", v: nf(combien("realisable")), d: "avec les données actuelles de l'outil", k: "#2e7d4f"},
+                  {l: "Réalisables en partie", v: nf(combien("partiel")), d: "une donnée ou un choix manque", k: "#d99a00"},
+                  {l: "Non réalisables", v: nf(combien("non_realisable")), d: "sans flux de mobilité datés sur plusieurs périodes", k: "#b8301f"},
+                  {l: "Analyses lancées", v: nf(liste.filter(function (a) { return !!a.results; }).length), d: liste.some(function (a) { return !!a.results; }) ? liste.filter(function (a) { return !!a.results; }).map(function (a) { return a.code; }).join(", ") + " ; les autres attendent la validation des données et des méthodes" : "aucune avant la validation des données et des méthodes", k: "#5b6675"}])
+      + carte("Les treize analyses et leur état", '<div class="vm-ana-liste">' + liste.map(function (a) {
+          return '<button type="button" class="vm-ana-ligne" data-etat="anaVue" data-valeur="' + esc(a.code) + '"><span class="vm-ana-code">' + esc(a.code) + "</span><span class=\"vm-ana-nom\"><b>" + esc(a.model) + "</b><small>"
+            + esc(a.dimension) + " · " + esc(a.question) + '</small></span><span class="vm-ana-mot">' + esc(a.keyword) + "</span>" + etat(a) + (a.results ? '<span class="vm-ana-etat vm-ana-realisable">Analyse faite</span>' : "") + "</button>"; }).join("") + "</div>"
+        + '<p class="vm-kpi-d">' + esc((A.status_note || "") + " Cliquer sur une analyse pour voir les données disponibles, ce qui manque et la prochaine étape. Aucun résultat n'est affiché tant qu'une analyse n'est pas faite.") + "</p>");
+  } else {
+    corps = '<section class="vm-card vm-met-tete"><h2>' + esc(choisi.code + " — " + choisi.model) + '</h2><p class="vm-met-quoi">' + esc(choisi.question) + "</p><p>" + etat(choisi)
+      + ' <span class="vm-ana-mot">Mot-clé du résultat : ' + esc(choisi.keyword) + '</span> <span class="vm-ana-dim">' + esc(choisi.dimension) + "</span></p></section>"
+      + metBloc(["Données disponibles dans l'outil", "liste", choisi.available]) + metBloc(["Ce qui manque", "liste", choisi.missing])
+      + metBloc(["Prochaine étape", "liste", [choisi.next]]) + (choisi.alternative ? metBloc(["Ce qui peut être fait en attendant", "liste", [choisi.alternative]]) : "")
+      + (choisi.results ? anaResultats(D, st, choisi) : carte("Résultats", '<p class="vm-note">Analyse non lancée : aucun résultat n\'est affiché tant que les données et la méthode ne sont pas validées.</p>'));
+  }
+  return note("Diagnostic des treize analyses du protocole d'analyse de la mobilité humaine" + (A.diagnostic_date ? " (" + dateFr(A.diagnostic_date) + ")" : "") + " : ce que les données de l'outil permettent, ce qui manque, la prochaine étape.")
+    + '<div class="vm-met">' + menu + '<div class="vm-met-corps">' + corps + "</div></div>";
+}
+var SECTIONS = {analyses: analyses, controle: controle, apercu: apercu, population: population, reseau: reseau, mobilite: mobilite, hubs: hubs, risque: risque, surveillance: surveillance, suivi: suivi, donnees: donnees, methodes: methodes};
 function nomOnglet(cle) { var t = TABS.filter(function (x) { return x[0] === cle; })[0]; return t ? t[1] : cle; }      // nom affiché d'un onglet
-function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", pcMode: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: "", metVue: "", j0: "", j1: "", pcJ0: "", pcJ1: ""}; }
+function etatInitial() { return {tab: "apercu", province: "", zone: "", w0: null, w1: null, popMeasure: "population", popBloc: "", epiMeasure: "cases", mobZone: "", aire: "", resMesure: "", mobMesure: "", mobLiens: "", mobNb: "", pcMode: "", hubMesure: "", resVue: "", suiviMesure: "alerts", pcVue: "", pcBloc: "", pcDetail: "", pcPoint: "", pcDepuis: "", pcNb: "", pcW0: null, pcW1: null, pcMesure: "", pcCarte: "", pcAlerte: "", resMode: "", odA: "", odB: "", odSens: "", odAff: "", risVue: "", risCouches: "", fond: "", fondAide: "", odPA: "", odPB: "", resOuverts: "", risMesure: "", risBloc: "", metVue: "", anaVue: "", anaInd: "", j0: "", j1: "", pcJ0: "", pcJ1: ""}; }
 /* Bas de page (demande du 21/12/2026, 10 h 08) : bloc institutionnel affiché sous chaque onglet, sur le modèle du bas de page d'E-Mapping DRC.
    Tous ses textes viennent de config/settings.yaml (`interface.footer`), par `meta.footer` ; sans ce bloc, aucun bas de page.
    L'ancien pied de page (date de préparation, lieu de l'outil, sources) a été retiré le même jour à 7 h 41 et n'est pas revenu. */
@@ -3873,7 +3920,7 @@ function demarrer() {
   afficher();
 }
 
-var api = {axes: axes, axeLieu: axeLieu, axePaire: axePaire, axeSelection: axeSelection, axeTrace: axeTrace, axeRivieres: axeRivieres, mobZoneAffichee: mobZoneAffichee, pcMode: pcMode, pointsProposes: pointsProposes, choisirJour: choisirJour, semaineDuJour: semaineDuJour, bornesCalendrier: bornesCalendrier, calendriers: calendriers, finSemaine: finSemaine, estJour: estJour, nomOnglet: nomOnglet, methodes: methodes, metListe: metListe, metStatuts: MET_STATUTS, tableModules: tableModules, lieuPage: lieuPage, pied: pied, epidemio: epidemio, ajouts: ajouts, ajoutEnPlace: ajoutEnPlace, ajoutSuivi: ajoutSuivi, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
+var api = {anaListe: anaListe, analyses: analyses, ANA_ETATS: ANA_ETATS, axes: axes, axeLieu: axeLieu, axePaire: axePaire, axeSelection: axeSelection, axeTrace: axeTrace, axeRivieres: axeRivieres, mobZoneAffichee: mobZoneAffichee, pcMode: pcMode, pointsProposes: pointsProposes, choisirJour: choisirJour, semaineDuJour: semaineDuJour, bornesCalendrier: bornesCalendrier, calendriers: calendriers, finSemaine: finSemaine, estJour: estJour, nomOnglet: nomOnglet, methodes: methodes, metListe: metListe, metStatuts: MET_STATUTS, tableModules: tableModules, lieuPage: lieuPage, pied: pied, epidemio: epidemio, ajouts: ajouts, ajoutEnPlace: ajoutEnPlace, ajoutSuivi: ajoutSuivi, odChoix: odChoix, odInverse: odInverse, odPoids: odPoids, basculer: basculer, tableauxReseau: tableauxReseau, ligneReseau: ligneReseau, trajetsSelection: trajetsSelection, risZones: risZones, risCategories: risCategories, decouper: decouper, pcDotation: pcDotation, pcRapportage: pcRapportage, centralites: centralites, rangCentralite: rangCentralite, mercLat: mercLat, planMercator: planMercator, tuilesVisibles: tuilesVisibles, fondCourant: fondCourant, couches: couches, epiContexte: epiContexte, classesCas: classesCas, CARTES: CARTES, pcVueGenerale: pcVueGenerale, empreinte: empreinte, cleDossier: cleDossier, aideFond: aideFond, SONDES: SONDES, pcId: pcId, pcQualite: pcQualite, pcEquipement: pcEquipement, pcEclair: pcEclair, pcCleNom: pcCleNom, pcIndex: pcIndex, pcListe: pcListe, pcDuPoint: pcDuPoint, pcCle: pcCle, pcChoisi: pcChoisi, pcDuRegistre: pcDuRegistre, pcSymboles: pcSymboles, emplContexte: emplContexte, odCalcul: odCalcul, odLignes: odLignes, odLecture: odLecture, odEnsembles: odEnsembles, distPaire: distPaire, distances: distances, fluxEnsemble: fluxEnsemble, pcActivite: pcActivite, pcAlertes: pcAlertes, pcRegistre: pcRegistre, chargeAires: chargeAires, decoder: decoder, decoderFlux: decoderFlux, classesFlux: classesFlux, selectionFlux: selectionFlux, rendre: rendre, etatInitial: etatInitial, epiAgg: epiAgg, airesAgg: airesAgg, comparaison: comparaison, zonesSel: zonesSel, pointsLocalises: pointsLocalises, csv: csv, EXPORTS: EXPORTS, TABS: TABS, nf: nf, dateFr: dateFr};
 root.EMIP_PAGE = api;
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 if (root.document) { if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", demarrer); else demarrer(); }

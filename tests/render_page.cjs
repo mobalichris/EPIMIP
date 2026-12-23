@@ -217,6 +217,22 @@ if (AX) {
                 methode: (() => { const m = page.metListe(D).find((x) => x.id === "axes"); return m ? {bouton: m.bouton, commandes: m.commandes, reglages: (m.blocs.find((q) => q[1] === "reglages") || [0, 0, []])[2].map((r) => [r[0], r[1], r[2]])} : null; })(),
                 changees: AX.anchors.changed.length, coupees: AX.anchors.cut_off.length};
 }
+// onglet « Analyses » (demande du 23/12) : diagnostic des treize analyses, aucun résultat
+bilan.analyses = (() => {
+  const L = page.anaListe(D);
+  if (!L.length) return null;
+  const rendu = (v) => page.rendre(D, Object.assign(page.etatInitial(), {tab: "analyses"}, v || {}));
+  const tout = rendu().page, un = rendu({anaVue: L[0].code}).page;
+  return {n: L.length, codes: L.map((a) => a.code), etats: L.map((a) => a.status), menu: (tout.match(/<nav class="vm-met-menu"[\s\S]*?<\/nav>/)[0].match(/data-etat="anaVue"/g) || []).length,
+          lignes: (tout.match(/class="vm-ana-ligne"/g) || []).length, libelles: [...tout.matchAll(/class="vm-kpi-l"[^>]*>([^<]*)</g)].map((m) => m[1]), valeurs: [...tout.matchAll(/class="vm-kpi-v"[^>]*>([^<]*)</g)].map((m) => m[1]),
+          etiquettes: [...new Set([...tout.matchAll(/class="vm-ana-etat vm-ana-[a-z_]*">([^<]*)</g)].map((m) => m[1]))], filtres: rendu().filtres,
+          detail: {blocs: [...un.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]), nonLancee: un.indexOf("Analyse non lancée") >= 0, etat: (un.match(/class="vm-ana-etat vm-ana-[a-z_]*">([^<]*)</) || [0, null])[1]},
+          details: L.filter((a) => rendu({anaVue: a.code}).page.indexOf("<h2>" + a.code + " — ") >= 0).length, inconnue: rendu({anaVue: "MOB_99"}).page === tout,
+          faites: L.filter((a) => a.results).map((a) => { const p = rendu({anaVue: a.code}).page;       // analyses faites : résultats rendus pour chaque indicateur
+            return {code: a.code, date: a.results.date, indicateurs: a.results.indicators.length, zones: Object.keys(a.results.zones).length, cartes: (p.match(/<svg/g) || []).length,
+                    kpis: [...p.matchAll(/class="vm-kpi-v[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]), nonLancee: p.indexOf("Analyse non lancée") >= 0, blocs: [...p.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]),
+                    defauts: a.results.indicators.filter((i) => /undefined|NaN|\[object/.test(rendu({anaVue: a.code, anaInd: i.key}).page)).length}; })};
+})();
 bilan.od = null;
 bilan.odProvince = null;
 if (zonesOD.length) {

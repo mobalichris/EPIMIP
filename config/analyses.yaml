@@ -1,0 +1,213 @@
+# Les treize analyses de mobilité de l'onglet « Analyses » (protocole « Système intégré d'analyse de la mobilité humaine », reçu le 23/12/2026).
+# Ce fichier porte le DIAGNOSTIC : ce que les données de l'outil permettent, ce qui manque, la prochaine étape. Aucune analyse n'est lancée
+# tant que l'utilisateur n'a pas validé les données et les choix de méthode (règle du protocole). Aucun résultat n'est écrit ici :
+# une analyse faite désigne par `results_file` le fichier écrit par son script (dossier analyses/), lu tel quel par l'export.
+# Décisions de l'utilisateur du 23/12/2026, 17 h 20 : commencer par MOB_03, puis MOB_02 et MOB_04 ; 3SFCA sur la zone de santé de Bunia,
+# capacités à tirer des SitRep et de documents en ligne ; dossiers dans analyses/ ; une seule fenêtre de données Flowminder.
+# status : realisable | partiel | non_realisable (avec les données actuelles). À corriger quand une donnée arrive ou qu'un choix est fait.
+diagnostic_date: "2026-12-23"
+status_note: "Diagnostic de Claude du 23/12/2026. Ordre validé par l'utilisateur : MOB_03, puis MOB_02 et MOB_04. Une seule fenêtre de données Flowminder (avril 2026)."
+items:
+  - code: MOB_01
+    short: "3SFCA"
+    model: "Three-Step Floating Catchment Area (3SFCA)"
+    dimension: "Mobilité structurelle"
+    keyword: "ACCESSIBILITÉ"
+    question: "Dans quelle mesure les populations peuvent-elles accéder aux infrastructures et aux destinations de leur environnement, compte tenu de leur capacité, de la distance et de la concurrence entre populations ?"
+    status: partiel
+    available:
+      - "Population par localité, aire et zone de santé (maille Meta 2020, estimation ; 14 zones « à vérifier »)."
+      - "10 742 structures sanitaires GRID3 avec leur type (poste de santé, centre de santé, hôpital général de référence…)."
+      - "Temps de trajet par la route entre localités et destinations (surface de friction)."
+    missing:
+      - "La capacité des infrastructures (lits, personnel, volume de service) : aucune colonne de capacité dans les structures GRID3."
+      - "Décision de l'utilisateur (23/12) : zone de santé de Bunia, capacités tirées des SitRep et de documents en ligne. Capacités des CTE de Bunia relevées dans la presse (42 à 108 lits selon le centre et la date), pas encore validées ni intégrées : analyses/00_INVENTAIRE_DONNEES/sources_externes.csv."
+      - "Les seuils de desserte (temps ou distance) et la fonction de pondération, à fixer et à justifier."
+      - "Le réseau fluvial et les bacs."
+    next: "Valider la liste des centres de traitement de Bunia et leur nombre de lits (ou donner le tableau d'un SitRep), puis fixer le seuil de desserte ; l'analyse est ensuite faite pour la zone de Bunia."
+  - code: MOB_02
+    short: "KDE"
+    model: "Estimation de densité par noyau (KDE)"
+    dimension: "Mobilité structurelle"
+    keyword: "CONCENTRATION"
+    question: "Où se concentrent spatialement les populations, les infrastructures, les destinations ou les événements associés à la mobilité ?"
+    status: realisable
+    available:
+      - "34 551 localités géolocalisées, avec leur population estimée (KDE pondéré possible)."
+      - "Structures sanitaires GRID3, marchés et autres lieux relevés dans OpenStreetMap, points de contrôle localisés (78 sur 301)."
+      - "Limites des provinces, zones et aires de santé."
+    missing:
+      - "Des événements géolocalisés : la liste linéaire donne l'aire de santé, pas des coordonnées."
+      - "Les points de départ et d'arrivée de déplacements."
+    next: "Valider les couches à étudier (population, structures, marchés) ; les bandes passantes seront comparées (analyse de sensibilité)."
+  - code: MOB_03
+    short: "Accessibilité"
+    model: "Modèle d'accessibilité spatiale"
+    dimension: "Mobilité structurelle"
+    keyword: "ACCESSIBILITÉ"
+    question: "Avec quelle facilité les populations peuvent-elles atteindre les différentes destinations à partir de leur lieu de résidence ?"
+    status: realisable
+    available:
+      - "Réseau routier d'OpenStreetMap (199 762 km) avec le temps de parcours de chaque tronçon (surface de friction GRID3)."
+      - "Localités rattachées au réseau (distance maximale 5 km), distances et temps entre zones, axe le plus court avec ponts et rivières."
+      - "Destinations possibles : structures sanitaires, marchés, points de contrôle."
+    missing:
+      - "Le réseau fluvial et les bacs : 10 zones restent coupées du réseau principal."
+      - "Le relief (modèle numérique de terrain) et l'occupation du sol, pour un chemin de moindre coût hors route."
+      - "Les vitesses par mode de transport, et des temps de déplacement documentés pour valider."
+    next: "Faite le 23/12/2026 pour la route. À confirmer : la liste des types pris pour « hôpital », les seuils de lecture (1 h, 2 h). Restent à faire : voies d'eau et bacs, comparaison par mode de transport, comparaison avec des temps de trajet mesurés."
+    results_file: "analyses/02_MOBILITE_STRUCTURELLE/MOB_03_ACCESSIBILITE/results/tableau_de_bord.json"
+    results_summary: "Temps de trajet par la route de chaque village rattaché au réseau jusqu'à la structure de soins la plus proche, l'hôpital le plus proche et la localité principale de sa zone ; chemin le plus rapide d'après la surface de friction. Valeurs calculées : ni temps mesurés, ni déplacements observés."
+    results_limits:
+      - "Le trajet hors route n'est pas compté (du village à la route, de la route à la structure) : les temps sont des minimums."
+      - "Ni voie d'eau ni bac : un village séparé de la destination par une rivière sans pont relevé est compté « sans chemin »."
+      - "Hôpital = structures GRID3 de type « Hôpital Général de Référence » ou « Hôpital » (180 rattachées) : choix de l'analyse, à confirmer. Structure de soins = tous les autres types sauf le bureau central de zone, sites de soins communautaires compris."
+      - "Vitesses de la surface de friction : voies « unclassified » à 40 km/h, routes principales à 25 km/h, pistes à 7 km/h, sentiers à 3,5 km/h (médianes) ; avec des vitesses de 25 % plus basses ou plus hautes, la part des habitants à moins de 2 h d'un hôpital va de 77,8 % à 84,8 %."
+      - "Population de la maille Meta 2020 : 14 zones « à vérifier » autour de Beni ; les corridors les plus chargés (Beni) en dépendent."
+      - "Seuils de 1 h et 2 h : conventions de lecture, non validées. Aucun temps de trajet mesuré sur le terrain n'a servi de comparaison."
+      - "Marchés : 299 seulement dans OpenStreetMap, dont 150 au Nord-Kivu et 4 en Tshopo ; les temps vers le marché sont dans les fichiers mais ne sont pas affichés ici."
+    results_files:
+      - "analyses/02_MOBILITE_STRUCTURELLE/MOB_03_ACCESSIBILITE/ : README.md, interpretation.md"
+      - "results/ : villages.csv, aires.csv, zones.csv, provinces.csv, ensemble.csv, corridors_hopital_40_premiers.csv"
+      - "maps/ et figures/ : carte du temps vers l'hôpital, carte des corridors, courbes de population selon le temps"
+      - "validation/ : controles.json, sensibilite.csv, vitesses_par_classe.csv"
+      - "scripts/mob03_accessibilite.py (commande : python analyses/02_MOBILITE_STRUCTURELLE/MOB_03_ACCESSIBILITE/scripts/mob03_accessibilite.py --figures)"
+  - code: MOB_04
+    short: "Rayonnement"
+    model: "Modèle de rayonnement (radiation model)"
+    dimension: "Mobilité comportementale et quantitative"
+    keyword: "ATTRACTION"
+    question: "Comment les populations, les opportunités et les destinations intermédiaires influencent-elles les déplacements potentiels entre localités ?"
+    status: realisable
+    available:
+      - "Population et coordonnées des localités, des aires et des zones de santé."
+      - "Distances par la route entre zones."
+      - "Matrice Flowminder d'avril 2026 entre zones de santé (seuil de publication 15), pour comparer le modèle à l'observé."
+    missing:
+      - "La définition des « opportunités » : la population seule, ou aussi les marchés et les services ? À décider."
+      - "Des flux observés entre villages ou entre aires : la comparaison à l'observé n'est possible qu'entre zones de santé."
+    next: "Décider la définition des opportunités ; le résultat sera une mobilité potentielle estimée, jamais un comptage."
+  - code: MOB_05
+    short: "Réseau dynamique"
+    model: "Modèle de réseau dynamique"
+    dimension: "Mobilité dynamique"
+    keyword: "ÉVOLUTION"
+    question: "Comment la structure du réseau de mobilité humaine évolue-t-elle dans le temps ?"
+    status: non_realisable
+    available:
+      - "Une seule matrice de flux datée (Flowminder, avril 2026) et une matrice d'entrées dont le mois est inconnu."
+      - "Le réseau d'un seul mois est déjà décrit dans l'onglet Zones carrefours."
+    missing:
+      - "Des matrices de flux pour plusieurs périodes successives (par exemple chaque mois de 2026)."
+    next: "Fournir les matrices mensuelles Flowminder (ou une autre série de flux datés) ; sans elles, aucune évolution ne peut être mesurée."
+    alternative: "Réseau d'un seul mois : centralités déjà calculées (onglet Zones carrefours)."
+  - code: MOB_06
+    short: "Markov"
+    model: "Chaînes de Markov"
+    dimension: "Mobilité dynamique"
+    keyword: "TRANSITION"
+    question: "Quelle est la probabilité qu'une population passe d'un territoire à un autre au cours d'une période donnée ?"
+    status: partiel
+    available:
+      - "Matrice Flowminder d'avril 2026 (467 zones du pays, diagonale renseignée) : changements de zone de résidence d'un mois sur l'autre."
+    missing:
+      - "La signification de la diagonale de la matrice (personnes restées dans leur zone ?) : à confirmer avant tout calcul de probabilité de maintien."
+      - "Plusieurs périodes, pour vérifier la propriété de Markov et valider dans le temps."
+      - "Les flux inférieurs à 15, non publiés."
+    next: "Confirmer le sens de lecture et la diagonale de la matrice ; une matrice de transition d'un seul mois est alors calculable, sans validation temporelle."
+  - code: MOB_07
+    short: "Markov caché"
+    model: "Modèle de Markov caché (HMM)"
+    dimension: "Mobilité dynamique"
+    keyword: "COMPORTEMENT"
+    question: "Quels états ou régimes de mobilité non directement observables peut-on identifier à partir des observations disponibles ?"
+    status: partiel
+    available:
+      - "Passages quotidiens aux points de contrôle (183 points, du 15 mai au 18 octobre 2026) : séries datées par point."
+    missing:
+      - "Des séquences de localisations successives ou de déplacements : aucune dans l'outil."
+      - "Des variables explicatives datées."
+    next: "Confirmer que les passages aux points de contrôle sont bien l'observation voulue ; les régimes porteraient alors sur l'intensité de passage, pas sur des trajets."
+  - code: MOB_08
+    short: "Bayésien spatio-temporel"
+    model: "Modèle bayésien spatio-temporel"
+    dimension: "Mobilité dynamique"
+    keyword: "VARIATION"
+    question: "Comment les flux de mobilité ou leur intensité varient-ils dans l'espace et dans le temps, en tenant compte de l'incertitude statistique ?"
+    status: partiel
+    available:
+      - "Comptages par territoire et par semaine : passages aux points de contrôle (mai à octobre 2026), cas confirmés par aire et par zone (du 3 mai au 22 décembre 2026)."
+      - "Population, limites des zones et des aires (matrice de voisinage calculable), réseau routier."
+    missing:
+      - "Des flux origine-destination par période."
+      - "Des covariables territoriales validées."
+    next: "Choisir la variable modélisée (passages aux points, ou cas) ; un modèle sur les flux eux-mêmes attend des matrices datées."
+  - code: MOB_09
+    short: "LSTM / GRU"
+    model: "Réseaux récurrents LSTM et GRU"
+    dimension: "Mobilité dynamique"
+    keyword: "PRÉVISION"
+    question: "Peut-on prévoir les volumes de déplacements futurs entre les localités à partir des historiques de mobilité ?"
+    status: non_realisable
+    available:
+      - "Aucun historique de flux entre localités : une seule matrice datée."
+      - "Passages quotidiens aux points de contrôle sur cinq mois, avec des jours sans rapport."
+    missing:
+      - "Un historique long de flux origine-destination (plusieurs dizaines de périodes)."
+    next: "Fournir une série de flux datés ; à défaut, décider si une prévision des passages aux points de contrôle a un intérêt."
+    alternative: "Prévision des passages aux points de contrôle, comparée à des références simples (persistance, moyenne par jour de semaine) ; historique court."
+  - code: MOB_10
+    short: "GNN temporel"
+    model: "Réseaux neuronaux à graphes temporels"
+    dimension: "Mobilité dynamique"
+    keyword: "CONNECTIVITÉ"
+    question: "Comment les structures du réseau et leurs changements dans le temps permettent-ils de prédire les connexions et les flux futurs ?"
+    status: non_realisable
+    available:
+      - "Un graphe de mobilité d'un seul mois (avril 2026)."
+    missing:
+      - "Un graphe de mobilité horodaté sur de nombreuses périodes."
+    next: "Dépend des mêmes matrices datées que l'analyse MOB_05."
+  - code: MOB_11
+    short: "Métapopulation"
+    model: "Modèle de métapopulation"
+    dimension: "Mobilité dynamique"
+    keyword: "PROPAGATION"
+    question: "Comment les déplacements entre populations territoriales influencent-ils la propagation d'un phénomène épidémiologique ?"
+    status: partiel
+    available:
+      - "Matrice de mobilité entre zones de santé (avril 2026), population par zone."
+      - "Cas confirmés par zone et par semaine (du 3 mai au 22 décembre 2026), admissions et sorties de CTE par zone."
+    missing:
+      - "Les paramètres de transmission et la durée de l'infection : à tirer de publications, à présenter pour validation."
+      - "Une mobilité à l'unité de temps du modèle : la matrice mesure des changements de résidence mensuels, pas des déplacements quotidiens."
+      - "Le sens de lecture de la matrice (déclaré, non vérifié) et la définition du cas (confirmés seuls ou avec probables et suspects)."
+    next: "Valider la structure (SEIR ?), les paramètres publiés et l'usage de la matrice ; les résultats seront des simulations, jamais des observations."
+  - code: MOB_12
+    short: "Réaction-diffusion"
+    model: "Modèle de réaction-diffusion"
+    dimension: "Mobilité dynamique"
+    keyword: "DIFFUSION"
+    question: "Comment un phénomène se propage-t-il dans l'espace au fil du temps, sous l'effet de processus locaux et de la diffusion spatiale ?"
+    status: partiel
+    available:
+      - "Cas confirmés par aire de santé et par semaine (du 3 mai au 22 décembre 2026) : distribution initiale et observations dans le temps."
+      - "Population et densité, réseau routier pour une diffusion sur réseau."
+    missing:
+      - "Des variables environnementales."
+      - "Le coefficient de diffusion, à estimer ; les conditions aux limites, à fixer."
+      - "La date de début des symptômes : les cas sont datés par le rapportage."
+    next: "Valider l'unité (aire de santé) et comparer diffusion continue et diffusion sur le réseau routier."
+  - code: MOB_13
+    short: "Réseau bayésien dynamique"
+    model: "Modèle de réseau dynamique bayésien"
+    dimension: "Mobilité dynamique"
+    keyword: "DÉPENDANCE"
+    question: "Comment les connexions entre territoires, leurs caractéristiques et leurs changements influencent-ils probabilistiquement les flux de mobilité ?"
+    status: non_realisable
+    available:
+      - "Un réseau de mobilité d'un seul mois ; population et accessibilité par zone."
+    missing:
+      - "Un réseau de mobilité par période, sur plusieurs périodes."
+      - "Des variables socio-économiques et environnementales datées."
+    next: "Dépend des mêmes matrices datées que l'analyse MOB_05."

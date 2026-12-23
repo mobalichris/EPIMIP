@@ -297,7 +297,7 @@ def test_bas_de_page_des_reglages():
 
 def test_page_rendue_sans_defaut(tmp_path):
     b = _rendu(tmp_path)
-    assert b["onglets"] == 600 and b["defauts"] == [] and b["hubs"] is None  # 12 onglets × 50 sélections ; centralités non calculées dans ce projet d'essai
+    assert b["onglets"] == 650 and b["defauts"] == [] and b["hubs"] is None  # 12 onglets × 50 sélections ; centralités non calculées dans ce projet d'essai
     assert b["risque"] is None                                               # indices de risque non calculés : l'onglet l'annonce
     assert b["blocs"] is None                                                # ni points de contrôle ni emplacements proposés : l'onglet annonce « non importé »
     assert b["phares"] is None and b["fiche"] is None and b["pointsProposes"]["calcule"] is False and b["pointsProposes"]["boutonsDefaut"] == []      # sans emplacements calculés, l'onglet Points de contrôle n'a pas de sous-bouton
@@ -349,7 +349,7 @@ def test_page_rendue_sans_defaut(tmp_path):
     assert b["placer"]["calcule"] is False and b["placer"]["canevas"] is False and (b["placer"]["sousBoutons"] == [] or b["placer"]["note"].startswith("Analyse non calculée"))
     # Population : plus d'onglet à part ; c'est un sous-bouton de l'onglet Réseau, et l'ancienne adresse de l'onglet y conduit
     sp = b["sousPopulation"]
-    assert "Population" not in [o.rstrip("*") for o in sp["onglets"]] and "Routes et trajets*" in sp["onglets"] and len(sp["onglets"]) == 10 and sp["onglets"][-1] == "Méthodes" and sp["identique"] is True
+    assert "Population" not in [o.rstrip("*") for o in sp["onglets"]] and "Routes et trajets*" in sp["onglets"] and len(sp["onglets"]) == 11 and sp["onglets"][-1] == "Méthodes" and sp["identique"] is True
     # noms choisis par l'utilisateur le 21/12 pour les anciens onglets « Réseau » et « Hubs » ; les textes qui citent ces onglets suivent
     assert sp["onglets"][:4] == ["Vue d'ensemble", "Routes et trajets*", "Mobilité", "Zones carrefours"] and not any(x.startswith(("Réseau", "Hubs")) for x in sp["onglets"])     # * : onglet ouvert
     assert "Onglet « Routes et trajets », sous-bouton « Population »" in b["methodes"]["textes"][1] and "Ouvrir Routes et trajets<" in b["methodes"]["textes"][1]
@@ -405,7 +405,7 @@ def test_page_rendue_sans_defaut(tmp_path):
     # onglet Épidémiologie retiré (demande du 21/12) : ni onglet, ni mention dans les autres onglets ; l'ancienne adresse conduit à la Vue d'ensemble ; la vue gardée se rend sans défaut
     ep = b["epidemio"]
     assert ep["onglet"] is False and ep["adresseVersApercu"] is True and ep["ouvert"] == "Vue d'ensemble" and ep["cite"] == 0 and ep["defaut"] is False
-    assert sp["onglets"] == ["Vue d'ensemble", "Routes et trajets*", "Mobilité", "Zones carrefours", "Points de contrôle", "Risque", "Surveillance", "Suivi", "Données", "Méthodes"]
+    assert sp["onglets"] == ["Vue d'ensemble", "Routes et trajets*", "Mobilité", "Zones carrefours", "Points de contrôle", "Risque", "Surveillance", "Suivi", "Analyses", "Données", "Méthodes"]
     assert b["textes"]["epidemio"] == b["textes"]["apercu"] and "Cas confirmés par semaine" in ep["texte"] and "Classification non reconnue" not in ep["texte"]
     assert b["methodes"]["ouvrir"][8] == ["apercu", "suivi", "donnees"]
     assert b["points"] == [["Poste A", "Bunia", "Ituri"], ["Poste B", None, None], ["Poste C", "Beni", "Nord-Kivu"], ["Poste D", None, None]]
@@ -446,3 +446,43 @@ def test_page_sans_cas_quand_la_classification_est_illisible(tmp_path):
     assert b["defauts"] == [] and b["total"]["cases"] == 0
     assert "Classification non reconnue" in b["epidemio"]["texte"] and "Cas confirmés non disponibles" in b["textes"]["apercu"]
     assert "1 zone(s) à vérifier" in b["textes"]["population"] and "règle d'essai" in b["textes"]["population"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js absent : la page se vérifie dans le navigateur")
+def test_onglet_analyses_le_diagnostic_des_treize_analyses_sans_aucun_resultat(tmp_path):
+    """Onglet « Analyses » (demande du 23/12) : le protocole interdit de lancer une analyse avant la validation des données ; l'onglet montre le diagnostic, aucun résultat."""
+    bloc = E.analyses_block()
+    assert [a["code"] for a in bloc["items"]] == [f"MOB_{k:02d}" for k in range(1, 14)] and bloc["diagnostic_date"] == "2026-12-23"
+    assert all(a["status"] in E.ANALYSES_ETATS and a["available"] and a["missing"] and a["next"] and a["keyword"].isupper() for a in bloc["items"])
+    etats = {a["code"]: a["status"] for a in bloc["items"]}
+    # sans flux de mobilité datés sur plusieurs périodes : ni réseau dynamique, ni prévision des flux, ni graphes temporels, ni réseau bayésien dynamique
+    assert [c for c, e in etats.items() if e == "non_realisable"] == ["MOB_05", "MOB_09", "MOB_10", "MOB_13"] and [c for c, e in etats.items() if e == "realisable"] == ["MOB_02", "MOB_03", "MOB_04"]
+    assert not any(cle in a for a in bloc["items"] for cle in ("results", "resultats", "values"))      # le fichier ne porte aucun résultat
+    b = _rendu(tmp_path)
+    a = b["analyses"]
+    assert a["n"] == 13 and a["codes"] == list(etats) and a["etats"] == list(etats.values()) and a["menu"] == 14 and a["lignes"] == 13 and a["details"] == 13 and a["inconnue"] is True
+    assert a["libelles"] == ["Analyses prévues", "Réalisables", "Réalisables en partie", "Non réalisables", "Analyses lancées"] and a["valeurs"] == ["13", "3", "6", "4", "0"]
+    assert sorted(a["etiquettes"]) == ["Non réalisable avec les données actuelles", "Réalisable avec les données actuelles", "Réalisable en partie"] and a["filtres"] == ""
+    assert a["detail"]["blocs"][:4] == ["MOB_01 — Three-Step Floating Catchment Area (3SFCA)", "Données disponibles dans l'outil", "Ce qui manque", "Prochaine étape"]
+    assert a["detail"]["blocs"][-1] == "Résultats" and a["detail"]["nonLancee"] is True and a["detail"]["etat"] == "Réalisable en partie"
+
+
+def test_onglet_analyses_resultats_d_une_analyse_faite_lus_dans_son_fichier(tmp_path):
+    """Analyse faite (23/12 : MOB_03) : l'export lit le fichier écrit par le script de l'analyse, sans rien recalculer ; sans fichier, aucun résultat."""
+    import json
+    assert all("results" not in a for a in E.analyses_block(tmp_path)["items"])                 # dossier sans résultats : rien n'est affiché
+    brut = next(a for a in E.load_yaml("analyses.yaml")["items"] if a["code"] == "MOB_03")
+    f = tmp_path / brut["results_file"]
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps({"date": "2026-12-23", "value_nature": "calcule", "indicators": [{"key": "part", "label": "Part", "unit": "%"}, {"key": "t", "label": "Temps", "unit": "min"}, {"label": "sans clé"}],
+                             "zones": {"z1": {"part": 81.96, "t": 29.4}, "z2": {"part": None, "t": float("nan")}, "z3": "?"}, "ensemble": {"part": 82.04, "t": 141.9}}), encoding="utf-8")
+    items = {a["code"]: a for a in E.analyses_block(tmp_path)["items"]}
+    assert [c for c, a in items.items() if "results" in a] == ["MOB_03"]
+    r = items["MOB_03"]["results"]
+    assert r["date"] == "2026-12-23" and r["nature"] == "calcule" and [i["key"] for i in r["indicators"]] == ["part", "t"]
+    assert r["zones"] == {"z1": {"part": 81.96, "t": 29.4}, "z2": {"part": None, "t": None}}        # valeur absente : absente, jamais zéro
+    assert [k["value"] for k in r["kpis"]] == ["82,0 %", "2,4 h"] and r["limits"] and r["files"] and r["summary"]
+    assert E._texte_valeur(29.4, "min") == "29 min" and E._texte_valeur(None, "%") is None and E._texte_valeur(True, "%") is None
+    f.write_text("{", encoding="utf-8")                                                          # fichier illisible : pas de résultat
+    assert all("results" not in a for a in E.analyses_block(tmp_path)["items"])
+    assert E.analyse_resultats(tmp_path, {"results_file": "../ailleurs.json"}) is None and E.analyse_resultats(None, brut) is None

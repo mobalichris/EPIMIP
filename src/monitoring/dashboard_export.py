@@ -411,6 +411,77 @@ def points_table(p) -> list:
     return lignes
 
 
+ANALYSES_ETATS = ("realisable", "partiel", "non_realisable")
+ANALYSES_CHAMPS = ("code", "short", "model", "dimension", "keyword", "question", "status", "next")
+
+
+def _texte_valeur(v, unite: str):
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or v != v:
+        return None
+    if unite == "%":
+        return f"{v:.1f}".replace(".", ",") + " %"
+    if unite == "min":
+        return (f"{v / 60:.1f}".replace(".", ",") + " h") if v >= 90 else f"{v:.0f} min"
+    return f"{v:g}".replace(".", ",")
+
+
+def analyse_resultats(root, a: dict) -> dict | None:
+    """Résultats d'une analyse faite : le fichier écrit par son script (`results_file`, dans le dossier du projet), lu tel quel.
+
+    Rien n'est recalculé ni complété ici ; fichier absent, illisible, hors du projet ou sans indicateur : pas de résultat."""
+    chemin = a.get("results_file")
+    if root is None or not isinstance(chemin, str) or not chemin.strip():
+        return None
+    racine = Path(root).resolve()
+    f = (racine / chemin.strip()).resolve()
+    if racine not in f.parents or not f.is_file():
+        return None
+    try:
+        brut = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(brut, dict) or not isinstance(brut.get("zones"), dict):
+        return None
+    inds = [{"key": str(i["key"]), "label": str(i["label"]), "unit": str(i.get("unit") or "")} for i in brut.get("indicators") or []
+            if isinstance(i, dict) and i.get("key") and i.get("label")]
+    if not inds:
+        return None
+    nombre = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v else None      # noqa: E731
+    ens = brut.get("ensemble") if isinstance(brut.get("ensemble"), dict) else {}
+    return {"date": str(brut.get("date") or "") or None, "nature": str(brut.get("value_nature") or "") or None, "indicators": inds,
+            "zones": {str(z): {i["key"]: nombre(v.get(i["key"])) for i in inds} for z, v in brut["zones"].items() if isinstance(v, dict)},
+            "kpis": [{"label": i["label"], "value": _texte_valeur(ens.get(i["key"]), i["unit"]), "note": "ensemble des provinces suivies"} for i in inds],
+            "summary": str(a.get("results_summary") or "").strip() or None,
+            "limits": [str(x) for x in (a.get("results_limits") or [])], "files": [str(x) for x in (a.get("results_files") or [])]}
+
+
+def analyses_block(root=None) -> dict | None:
+    """Diagnostic des treize analyses de mobilité (config/analyses.yaml) pour l'onglet « Analyses » : ce que les données permettent, ce qui manque.
+
+    Une entrée incomplète ou d'état inconnu est écartée ; sans fichier, pas de bloc. Avec `root`, une analyse faite reçoit en plus
+    ses résultats (`analyse_resultats`) ; sans `root`, aucun résultat."""
+    try:
+        brut = load_yaml("analyses.yaml")
+    except FileNotFoundError:
+        return None
+    items = []
+    for a in brut.get("items") or []:
+        if not isinstance(a, dict) or any(not isinstance(a.get(c), str) or not a[c].strip() for c in ANALYSES_CHAMPS) or a["status"] not in ANALYSES_ETATS:
+            continue
+        item = {c: a[c].strip() for c in ANALYSES_CHAMPS}
+        item["available"] = [str(x) for x in (a.get("available") or [])]
+        item["missing"] = [str(x) for x in (a.get("missing") or [])]
+        if isinstance(a.get("alternative"), str) and a["alternative"].strip():
+            item["alternative"] = a["alternative"].strip()
+        resultats = analyse_resultats(root, a)
+        if resultats:
+            item["results"] = resultats
+        items.append(item)
+    if not items:
+        return None
+    return {"diagnostic_date": str(brut.get("diagnostic_date") or "") or None, "status_note": str(brut.get("status_note") or "") or None, "items": items}
+
+
 def build(settings: Settings, registry: ProvinceRegistry, geo="auto", points="auto") -> dict:
     """Rassemble les résultats disponibles. `geo` et `points` : « auto » pour les lire sur le disque."""
     root = settings.root
@@ -637,6 +708,7 @@ def build(settings: Settings, registry: ProvinceRegistry, geo="auto", points="au
             data["inventory"].append([dossier, f["file"].split("/")[-1], round(f["bytes"] / 1e6, 2),
                                       feuille.get("kind", "couche de points" if f.get("layers") else ""),
                                       feuille.get("rows") or (feuille.get("matrix") or {}).get("n_rows"), "erreur" if "error" in f else "lu"])
+    data["analyses"] = analyses_block(root)
     data["runs"] = [[nom, str((t[cle] or {}).get("generated_at", ""))[:16].replace("T", " ") or None]
                     for nom, cle in (("Import géographique", "geo_report"), ("Population", "pop_report"),
                                      ("Réseau routier", "network_report"), ("Import épidémiologique", "epi_report"), ("Mobilité observée", "mobility_report"), ("Affectation des flux au réseau", "flow_report"), ("Distances entre zones", "zone_distances_report"), ("Axes entre zones : ponts et rivières", "zone_axes_report"), ("Zones carrefours (centralité des zones)", "hub_report"), ("Indices de risque", "risk_report"), ("Emplacements proposés", "siting_report"), ("Emplacements pesés par l'épidémiologie", "siting_epi_report"),

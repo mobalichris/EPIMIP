@@ -350,3 +350,24 @@ Fichiers : `app/index.html`, `app/emip.css`, `app/emip.js`, `app/carte_cles.js` 
 `Ouvrir EMIP.command`, `Partager EMIP.command` et `scripts/serveur_local.py` (ouverture de la page sur une adresse de cet ordinateur, partage sur son réseau), `scripts/ajout_donnees.py` (ajout de données depuis la page),
 `src/monitoring/dashboard_data.py` (lecture des résultats), `src/monitoring/dashboard_export.py` (préparation
 des données), `src/utils/gpkg_light.py` (lecture des limites et des points sans bibliothèque géospatiale).
+
+## Onglet « Analyses » (demande du 23/12/2026)
+
+L'onglet « Analyses » (entre « Suivi » et « Données ») accueille les treize analyses du protocole « Système intégré d'analyse de la mobilité
+humaine » (MOB_01 à MOB_13 : 3SFCA, KDE, accessibilité spatiale, rayonnement, réseau dynamique, chaînes de Markov, Markov caché, bayésien
+spatio-temporel, LSTM/GRU, graphes temporels, métapopulation, réaction-diffusion, réseau bayésien dynamique). Le protocole interdit de lancer
+une analyse avant l'examen des données et la validation de l'utilisateur : l'onglet montre donc, pour chaque analyse, son état (réalisable,
+réalisable en partie, non réalisable avec les données actuelles), les données disponibles dans l'outil, ce qui manque et la prochaine étape —
+et **aucun résultat** tant qu'une analyse n'est pas faite. Ce diagnostic est écrit dans `config/analyses.yaml` (à corriger quand une donnée
+arrive ou qu'un choix est fait) ; `python -m src.monitoring.dashboard_export` le passe à la page (`analyses`). Diagnostic du 23/12/2026, à
+valider : 3 analyses réalisables (KDE, accessibilité, rayonnement), 6 en partie (3SFCA, Markov, Markov caché, bayésien spatio-temporel,
+métapopulation, réaction-diffusion), 4 non réalisables sans flux de mobilité datés sur plusieurs périodes (réseau dynamique, LSTM/GRU, graphes
+temporels, réseau bayésien dynamique).
+
+**Analyses faites (depuis le 23/12/2026).** Les treize analyses sont rangées dans `analyses/` (arborescence du protocole ; voir
+`analyses/README.md`). Une analyse faite écrit `results/tableau_de_bord.json` dans son dossier ; `config/analyses.yaml` le
+désigne par `results_file`, et l'export le lit tel quel : la page de l'analyse montre alors ses indicateurs d'ensemble, une
+carte et un tableau par zone de santé, ses limites et la liste de ses fichiers. Première analyse faite : **MOB_03, accessibilité
+par la route** (`python analyses/02_MOBILITE_STRUCTURELLE/MOB_03_ACCESSIBILITE/scripts/mob03_accessibilite.py --figures`, SciPy
+requis ; puis `python -m src.monitoring.dashboard_export`). Le dossier `analyses/` reste sur l'ordinateur ; seuls les chiffres
+affichés par l'onglet partent dans la version publique.
