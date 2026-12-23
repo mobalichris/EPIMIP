@@ -392,8 +392,9 @@ def test_du_calcul_a_la_page_l_axe_le_plus_court(tmp_path):
     v = a["vue"]
     assert v["sans"]["titre"] == "Axe le plus court par la route — départ : toutes les zones, arrivée : toutes les zones" and v["sans"]["tableau"] == "Axe le plus court entre zones de santé"
     assert v["sans"]["entetes"] == ["Zone de départ", "Province", "Zone d'arrivée", "Province", "Distance parcourue (km)", "Temps de trajet (h)", "Ponts", "Rivières à traverser"] and v["sans"]["lignes"] == 2
-    assert v["depart"]["entetes"][:7] == ["Zone d'arrivée", "Province", "Localité la plus peuplée", "Distance parcourue (km)", "Temps de trajet (h)", "Ponts", "Rivières à traverser"]
-    assert v["depart"]["premiere"][:4] == ["Rwampara", "Ituri", "En face", kmTexte[:-3]] and v["arrivee"]["tableau"] == "Zones de départ"
+    assert v["depart"]["entetes"][:7] == ["Zone d'arrivée", "Province", "Localité d'arrivée", "Distance parcourue (km)", "Temps de trajet (h)", "Ponts", "Rivières à traverser"]
+    assert v["depart"]["premiere"][:4] == ["Rwampara", "Ituri", "En face", kmTexte[:-3]] and v["arrivee"]["tableau"] == "Zones de départ" and v["arrivee"]["entetes"][2] == "Localité de départ"
+    assert a["repli"] is None and X["alt"] == [] and X["fallback_pairs"] == {} and v["paire"]["repli"] is None      # aucun repli dans ce petit réseau : rien n'est signalé
     assert v["paire"]["titre"] == "Axe le plus court par la route — départ : Bunia, arrivée : Rwampara" and v["paire"]["lignes"] == 1
     assert v["paire"]["fiche"][0].startswith("Départ : Sur la route (zone de santé de Bunia), localité la plus peuplée de la zone, 100 habitants")
     assert len(v["paire"]["fiche"]) == 2 and v["paire"]["fiche"][1].startswith("Arrivée : En face (zone de santé de Rwampara)")      # sous la carte : les deux localités seulement (aucune rivière sur cet axe)
@@ -405,3 +406,60 @@ def test_du_calcul_a_la_page_l_axe_le_plus_court(tmp_path):
     regl = {r[0]: r[1:] for r in m["reglages"]}
     assert regl["Paires de zones reliées par un axe"] == ["1 sur 1", "constat"] and regl["Lieu de départ et d'arrivée"] == ["localité la plus peuplée de la zone", "decision"]
     assert regl["Tronçons de départ ou d'arrivée portant un pont ou une rivière (parcourus en partie, non comptés)"] == ["1", "constat"]
+
+
+# ---------------------------------------------------------------- repli sur une localité reliée (demande du 21/12 : Basali–Aungba)
+def test_plan_des_paires_localites_principales_puis_repli():
+    v = _villages([["a", "Rive", "Z1", "Zone 1", "P", 7, "rattache"], ["b", "Bourg", "Z1", "Zone 1", "P", 0, "rattache"], ["c", "Ville", "Z2", "Zone 2", "P", 0, "rattache"],
+                   ["d", "Port", "Z3", "Zone 3", "P", 7, "rattache"], ["e", "Seul", "Z4", "Zone 4", "P", 9, "rattache"], ["f", "Écart", "Z2", "Zone 2", "P", 5, "rattache"]])
+    p = pd.DataFrame({"village_id": list("abcdef"), "population": [600.0, 300.0, 500.0, 200.0, 100.0, 5.0]})
+    toutes = A.piece_anchors(v, p)
+    assert len(toutes) == 6 and toutes[toutes["principal"]]["village_name"].tolist() == ["Rive", "Ville", "Port", "Seul"]      # une localité par zone et par morceau ; la principale est sur le morceau le plus peuplé
+    plan = A.pair_plan(toutes)
+    assert plan["zones"] == ["Z1", "Z2", "Z3", "Z4"] and toutes.loc[plan["used"], "village_name"].tolist() == ["Rive", "Ville", "Port", "Seul", "Bourg"]      # « Écart » ne sert à aucune paire
+    P = plan["pair"]
+    assert (P[0, 1], P[1, 0]) == (4, 1)                    # Zone 1 – Zone 2 : la localité principale de Zone 1 est sur un autre morceau ; repli sur « Bourg » (un tiers de la zone)
+    assert (P[0, 2], P[2, 0]) == (0, 2)                    # Zone 1 – Zone 3 : mêmes morceaux, localités principales
+    assert (P[1, 2], P[2, 1]) == (-1, -1) and (P[0, 3], P[3, 0]) == (-1, -1) and (P.diagonal() == -1).all()      # aucun morceau commun : aucun axe
+
+
+def test_axe_de_repli_de_bout_en_bout_jusqu_aux_donnees_de_la_page(tmp_path):
+    pytest.importorskip("scipy")
+    from src.monitoring import axes_maps as M
+
+    settings, reglages, res = _projet(tmp_path)
+    # un bout de route isolé (voie 14, nœuds 5-6) porte la localité la plus peuplée de Zone 1 : sa localité principale n'est plus reliée à Zone 2
+    with np.load(res / "road_graph.npz") as g:
+        graphe = {k: g[k] for k in g.files}
+    with np.load(res / "roads_extract.npz") as r:
+        routes = {k: r[k] for k in r.files}
+    routes["lon"], routes["lat"] = np.append(routes["lon"], np.rint(np.array([0.0, 0.01]) * 1e7).astype(np.int32)), np.append(routes["lat"], np.rint(np.array([0.05, 0.05]) * 1e7).astype(np.int32))
+    routes["offsets"], routes["osm_id"] = np.append(routes["offsets"], 10), np.append(routes["osm_id"], 14)
+    for cle, valeur in (("u", 5), ("v", 6), ("length_m", 1113.2), ("way", 4), ("start", 8), ("end", 9), ("class_code", 0), ("province_code", 0), ("osm_id", 14)):
+        graphe[cle] = np.append(graphe[cle], valeur).astype(graphe[cle].dtype)
+    graphe["node_lon"], graphe["node_lat"], graphe["node_component"] = np.append(graphe["node_lon"], [0.0, 0.01]), np.append(graphe["node_lat"], [0.05, 0.05]), np.array([0, 0, 0, 0, 0, 1, 1], dtype=np.int32)
+    np.savez(res / "road_graph.npz", **graphe)
+    np.savez(res / "roads_extract.npz", **routes)
+    np.savez(res / "edge_weights.npz", travel_time_min=np.array([10.0, 10.0, np.nan, 10.0, 10.0]))
+    v = pd.read_csv(res / "village_attachment.csv")
+    isole = v.iloc[0].copy()
+    isole[["village_id", "village_name", "snap_lon", "snap_lat", "edge_offset_m", "edge_id", "node_u", "node_v", "component", "in_main_component"]] = ["e", "Isolée", 0.005, 0.05, 556.6, 4, 5, 6, 1, False]
+    pd.concat([v, isole.to_frame().T]).to_csv(res / "village_attachment.csv", index=False)
+    pd.DataFrame({"village_id": ["a", "b", "c", "e"], "population": [1000.0, 800.0, 100.0, 3000.0]}).to_csv(res.parent / "population" / "population_villages.csv", index=False)
+    O.run(settings, reglages)
+    rapport = A.run(settings, reglages)
+    assert rapport["pairs"]["connected"] == 1 and rapport["pairs"]["connected_by_fallback"] == 1 and rapport["pairs"]["connected_between_main_localities"] == 0
+    assert rapport["fallback"]["localities"] == 1 and rapport["anchors"]["outside_main_component"] == 1
+    l = pd.read_csv(res / "zone_axes.csv").iloc[0]
+    assert (l["locality_a"], bool(l["fallback_a"]), l["locality_b"], bool(l["fallback_b"])) == ("Départ", True, "Arrivée", False) and l["population_share_a"] == pytest.approx(0.25)
+    assert l["km"] == pytest.approx(3.3, abs=0.06) and (l["bridges"], l["rivers"]) == (1, 2)                # le même axe que sans le bout isolé, mais signalé comme repli
+    ancres = pd.read_csv(res / "zone_axes_anchors.csv")
+    assert ancres["village_name"].tolist() == ["Isolée", "Arrivée", "Départ"] and ancres["principal"].tolist() == [True, True, False]
+    bloc = M.export(settings.root, ancres, rapport, None, ["P"])
+    assert bloc["places"][0][0] == "Isolée" and bloc["alt"] == [[0, "Départ", 0.005, 0.0, 1000, 0.25]] and bloc["fallback_pairs"] == {"0": [0, -1]}
+    assert bloc["km"] == [3.3] and bloc["pairs"]["by_fallback"] == 1 and sorted(bloc["files"]) == ["Z1", "Z1~0", "Z2"] and bloc["files"]["Z1~0"] == "Z1_0.js"
+    dossier = settings.root / "app" / "data" / "axes"
+    ensemble, repli, principale = _lire_js(dossier / "axes.js", "window.EMIP_AXES = "), _lire_js(dossier / "Z1_0.js", "] = "), _lire_js(dossier / "Z1.js", "] = ")
+    assert "Z1~0" in ensemble["z"] and "Z1" not in ensemble["z"]                                              # la localité isolée n'est sur aucun axe
+    assert repli["r"] == {"Z2": [0]} and len(repli["t"]) >= 3 and principale["t"] == [] and principale["r"] == {}
+    assert M.export(settings.root, ancres.iloc[:2], rapport, None, ["P"]) is None                             # tableau des localités d'un calcul précédent : rien n'est affiché

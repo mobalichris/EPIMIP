@@ -337,7 +337,9 @@ au-dessus de la carte (demande du 21/12/2026, 16 h 10 : ils ne sont plus dans la
 deux localités et les rivières (`python -m src.network.osm_crossings`, puis `python -m src.network.zone_axes`). Les ponts et
 les rivières sont ceux qu'OpenStreetMap a relevés (attribut `bridge`, lignes d'eau de type `river`) : leur nombre est un minimum. Deux localités qu'aucune
 route continue ne relie n'ont ni distance, ni temps, ni pont, ni rivière : tout reste manquant. Quand le réseau d'une zone est en plusieurs morceaux, la
-localité est prise sur le morceau qui dessert le plus d'habitants de la zone (la fiche le dit). Tant que les axes ne sont pas calculés, l'affichage garde
+localité est prise sur le morceau qui dessert le plus d'habitants de la zone (la fiche le dit). Quand les localités de deux zones ne sont reliées par aucune
+route, l'axe relie la localité la plus peuplée de chaque zone qui est reliée à l'autre (« axe de repli », demande du 21/12/2026 sur Basali–Aungba) : la page
+le signale au-dessus de la carte, avec la part des habitants de la zone que dessert la localité prise. Tant que les axes ne sont pas calculés, l'affichage garde
 l'ancienne distance moyenne entre villages (`python -m src.network.zone_distances`), qui reste utilisée par l'affichage « Flux ». Les cartes par tronçon sont
 lues à la demande dans `app/data/reseau/` et `app/data/od/` (un fichier par zone), les tracés des axes dans `app/data/axes/`.
 

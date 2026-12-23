@@ -24,8 +24,10 @@ const provOD = zonesOD.length ? provinceDe(zonesOD[0]) : "", zonesProvOD = od &&
 for (const z of new Set(zonesOD.concat(zonesProvOD))) { const f = path.join(path.dirname(path.resolve(process.argv[3])), "od", od[z].file); vm.runInContext(fs.readFileSync(f, "utf8"), w, {filename: f}); }
 // axes entre zones (distance parcourue, ponts, rivières), s'ils sont calculés : le réseau des axes et l'arbre de quelques zones de départ, lus comme la page le ferait
 const AX = (D.network && D.network.axes) || null;
-const zonesAxe = AX ? [...new Set(zonesOD.filter((z) => AX.files[z]).concat(AX.ids.slice(0, 2)))] : [];
-if (AX) for (const f of [AX.index].concat(zonesAxe.map((z) => AX.files[z]))) { const c = path.join(path.dirname(path.resolve(process.argv[3])), "axes", f); vm.runInContext(fs.readFileSync(c, "utf8"), w, {filename: c}); }
+const zoneRepli = AX && AX.alt && AX.alt.length ? AX.ids[AX.alt[0][0]] : null;                      // une zone qui a une localité de repli, s'il y en a
+const zonesAxe = AX ? [...new Set(zonesOD.filter((z) => AX.files[z]).concat(AX.ids.slice(0, 2), zoneRepli ? [zoneRepli] : []))] : [];
+const clesAxe = AX ? Object.keys(AX.files).filter((k) => zonesAxe.some((z) => k === z || k.indexOf(z + "~") === 0)) : [];      // la localité principale de ces zones, et leurs localités de repli
+if (AX) for (const f of [AX.index].concat(clesAxe.map((k) => AX.files[k]))) { const c = path.join(path.dirname(path.resolve(process.argv[3])), "axes", f); vm.runInContext(fs.readFileSync(c, "utf8"), w, {filename: c}); }
 const zone = D.population && D.population.zones.find((z) => z[2] === D.meta.provinces[0]);
 const etats = [{}, {province: D.meta.provinces[0]}, {province: D.meta.provinces[0], zone: zone ? zone[0] : ""}, {w0: 2, w1: 5}, {popMeasure: "density", epiMeasure: "alerts", matrix: "0", mobZone: "0"},
                {resVue: "vitesse"}, {resVue: "eloignes", province: D.meta.provinces[D.meta.provinces.length - 1]}, {resVue: "flux", province: D.meta.provinces[D.meta.provinces.length - 1]},
@@ -172,6 +174,7 @@ if (AX) {
             fiche: (h.match(/<ul class="vm-axe">([\s\S]*?)<\/ul>/) || [null, null])[1] == null ? null : [...h.match(/<ul class="vm-axe">([\s\S]*?)<\/ul>/)[1].matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => texte(m[1])),
             grand: [...h.matchAll(/<div class="vm-axe-g"><span>([^<]*)<\/span><b>([^<]*)<\/b><small>([^<]*)<\/small>/g)].map((m) => [m[1], texte(m[2]), texte(m[3])]),      // chiffres de l'axe écrits en grand
             grandAvantCarte: h.indexOf('class="vm-axe-grand') < 0 || h.indexOf('<svg class="vm-carte"') < 0 ? null : h.indexOf('class="vm-axe-grand') < h.indexOf('<svg class="vm-carte"'),
+            repli: (h.match(/<p class="vm-axe-repli">([\s\S]*?)<\/p>/) || [null, null])[1] == null ? null : texte(h.match(/<p class="vm-axe-repli">([\s\S]*?)<\/p>/)[1]),
             carte: (h.match(/aria-label="Carte : ([^"]*)"/) || [null, null])[1], trace: (h.match(/<path d="M[^"]*" fill="none" stroke="#b8301f" stroke-width="3.2"/g) || []).length,
             legende: /axe le plus court par la route<\/span>/.test(h), localites: [...h.matchAll(/<title>(Localité (?:de départ|d'arrivée|la plus peuplée)[^<]*)<\/title>/g)].map((m) => m[1]),
             attente: /id="axe-attente"/.test(h), notes: [...h.matchAll(/<p class="vm-note"[^>]*>([^<]*)</g)].map((m) => m[1]), sansAxe: h.indexOf("aucun axe par la route</span>") >= 0,
@@ -202,6 +205,15 @@ if (AX) {
                 vue: {sans: lire(vue()), depart: lire(vue({odA: a})), arrivee: lire(vue({odB: a})), paire: b ? lire(vue({odA: a, odB: b})) : null, coupe: coupe ? lire(vue({odA: a, odB: coupe})) : null,
                       nonLue: nonLue ? lire(vue({odA: nonLue, odB: a})) : null, flux: b ? lire(page.rendre(D, Object.assign(page.etatInitial(), {tab: "reseau", resMode: "od", odA: a, odB: b})).page) : null},
                 tous: {departs: zonesAxe.length, traces, manquants, ecartMax, boutsMax, plusLongue, nomsFaux},
+                repli: (() => {                 // axe de repli : la paire le dit, le tracé part de la localité de repli et la page l'écrit au-dessus de la carte
+                  if (!zoneRepli) return null;
+                  const x = AX.ids.find((y) => y !== zoneRepli && page.axePaire(D, zoneRepli, y).repli && page.axePaire(D, zoneRepli, y).de.repli);
+                  if (!x) return null;
+                  const p = page.axePaire(D, zoneRepli, x), t = page.axeTrace(D, zoneRepli, x), r = page.axePaire(D, x, zoneRepli);
+                  return {a: zoneRepli, b: x, noms: [nomZ(zoneRepli), nomZ(x)], paire: p, retour: {km: r.km, vers: r.vers.nom, repli: r.repli}, principale: page.axeLieu(D, zoneRepli).nom,
+                          trace: t ? {km: longueur(t.xy), debut: t.xy.slice(0, 2), fin: t.xy.slice(-2)} : null, vue: lire(vue({odA: zoneRepli, odB: x})),
+                          tableau: lire(vue({odA: zoneRepli})).premiere, paires: Object.keys(AX.fallback_pairs).length};
+                })(),
                 methode: (() => { const m = page.metListe(D).find((x) => x.id === "axes"); return m ? {bouton: m.bouton, commandes: m.commandes, reglages: (m.blocs.find((q) => q[1] === "reglages") || [0, 0, []])[2].map((r) => [r[0], r[1], r[2]])} : null; })(),
                 changees: AX.anchors.changed.length, coupees: AX.anchors.cut_off.length};
 }

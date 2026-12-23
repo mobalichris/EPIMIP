@@ -49,6 +49,7 @@ from src.utils.metadata import CALCULATED, MISSING, now_iso
 
 LIMITS = [
     "L'axe relie la localité la plus peuplée de chaque zone, pas l'ensemble de ses villages : une autre localité de la zone peut être plus proche ou plus loin.",
+    "Un axe de repli part d'une localité qui n'est pas la principale de sa zone : il ne dessert que la part de la zone située sur ce morceau de réseau, parfois très petite (donnée avec la paire).",
     "La population des localités vient de la maille de population (estimation) : la localité retenue est la plus peuplée d'après cette maille.",
     "Le chemin est le plus rapide d'après la surface de friction, un modèle : ce n'est pas un temps mesuré sur la route.",
     "Le réseau est routier : ni voie d'eau ni bac. Deux localités séparées par un fleuve sans pont cartographié n'ont aucun axe.",
@@ -140,23 +141,62 @@ def edge_river_crossings(lon, lat, start, end, river_lon, river_lat, river_offse
 
 
 # ---------------------------------------------------------------- localité de départ et d'arrivée de chaque zone
-def choose_anchors(villages: pd.DataFrame, population: pd.DataFrame) -> pd.DataFrame:
-    """Une localité par zone : la plus peuplée parmi celles rattachées au morceau de réseau qui dessert le plus d'habitants de la zone."""
+def piece_anchors(villages: pd.DataFrame, population: pd.DataFrame) -> pd.DataFrame:
+    """Une localité par zone et par morceau de réseau : la plus peuplée des localités de la zone rattachées à ce morceau.
+
+    `principal` : celle du morceau qui dessert le plus d'habitants de la zone (lieu de départ et d'arrivée habituel de la zone).
+    `component_population_share` : part des habitants rattachés de la zone desservie par le morceau."""
     v = villages[villages["attachment_status"] == ATTACHED].merge(population[["village_id", "population"]], on="village_id", how="left")
     if v.empty:
         raise AxisError("aucune localité rattachée au réseau")
     v["population"] = v["population"].fillna(0.0)
-    tri = ["zs_id", "population", "village_id"]
-    premiere = v.sort_values(tri, ascending=[True, False, True]).groupby("zs_id", sort=True).head(1).set_index("zs_id")
-    par_morceau = v.groupby(["zs_id", "component"])["population"].agg(["sum", "size"]).reset_index()
-    morceau = par_morceau.sort_values(["zs_id", "sum", "size", "component"], ascending=[True, False, False, True]).groupby("zs_id").head(1).set_index("zs_id")
-    total = v.groupby("zs_id")["population"].sum()
-    garde = v.merge(morceau[["component"]].reset_index(), on=["zs_id", "component"])
-    choix = garde.sort_values(tri, ascending=[True, False, True]).groupby("zs_id", sort=True).head(1).reset_index(drop=True)
+    premiere = v.sort_values(["zs_id", "population", "village_id"], ascending=[True, False, True]).groupby("zs_id", sort=True).head(1).set_index("zs_id")
+    morceaux = v.groupby(["zs_id", "component"])["population"].agg(["sum", "size"]).reset_index()
+    total = morceaux["zs_id"].map(v.groupby("zs_id")["population"].sum())
+    morceaux["component_population_share"] = (morceaux["sum"] / total.where(total > 0)).round(4)
+    morceaux = morceaux.sort_values(["zs_id", "sum", "size", "component"], ascending=[True, False, False, True])
+    morceaux["principal"] = ~morceaux.duplicated("zs_id")
+    choix = v.sort_values(["zs_id", "component", "population", "village_id"], ascending=[True, True, False, True]).groupby(["zs_id", "component"], sort=True).head(1)
+    choix = choix.merge(morceaux[["zs_id", "component", "component_population_share", "principal"]], on=["zs_id", "component"])
     choix["most_populated"] = choix["village_id"].to_numpy() == premiere.loc[choix["zs_id"], "village_id"].to_numpy()
     choix["most_populated_name"] = premiere.loc[choix["zs_id"], "village_name"].to_numpy()
-    choix["component_population_share"] = (morceau.loc[choix["zs_id"], "sum"].to_numpy() / np.where(total.loc[choix["zs_id"]].to_numpy() > 0, total.loc[choix["zs_id"]].to_numpy(), np.nan)).round(4)
-    return choix.sort_values(["province_name", "zs_name", "zs_id"]).reset_index(drop=True)
+    return choix.sort_values(["province_name", "zs_name", "zs_id", "principal", "component"], ascending=[True, True, True, False, True]).reset_index(drop=True)
+
+
+def choose_anchors(villages: pd.DataFrame, population: pd.DataFrame) -> pd.DataFrame:
+    """Une localité par zone : la plus peuplée parmi celles rattachées au morceau de réseau qui dessert le plus d'habitants de la zone."""
+    a = piece_anchors(villages, population)
+    return a[a["principal"]].drop(columns="principal").reset_index(drop=True)
+
+
+def pair_plan(anchors: pd.DataFrame) -> dict:
+    """Localités entre lesquelles l'axe de chaque paire de zones est cherché (demande du 21/12/2026 : Basali–Aungba).
+
+    Les deux localités principales si elles sont sur le même morceau de réseau. Sinon, repli : sur le morceau commun aux deux zones qui dessert la plus
+    grande part d'habitants de la zone la moins bien servie, la localité la plus peuplée de chaque zone. Sans morceau commun, aucun axe.
+    Renvoie `zones` (dans l'ordre des localités principales), `used` (lignes de `anchors` utilisées, principales d'abord, une par zone) et `pair`
+    (zones × zones : rang dans `used` de la localité de la zone i pour sa paire avec la zone j ; -1 sans morceau commun)."""
+    princ = anchors.index[anchors["principal"].to_numpy()].to_numpy()
+    zones = anchors.loc[princ, "zs_id"].tolist()
+    Z, rang = len(zones), {z: k for k, z in enumerate(zones)}
+    morceaux = [dict() for _ in range(Z)]
+    for ligne, z, c, part in zip(anchors.index.tolist(), anchors["zs_id"], anchors["component"], anchors["component_population_share"]):
+        morceaux[rang[z]][int(c)] = (int(ligne), 0.0 if part != part else float(part))
+    pc = anchors.loc[princ, "component"].to_numpy()
+    choix = np.full((Z, Z), -1, dtype=np.int64)
+    for i in range(Z):
+        for j in range(i + 1, Z):
+            if pc[i] == pc[j]:
+                choix[i, j], choix[j, i] = princ[i], princ[j]
+                continue
+            communs = morceaux[i].keys() & morceaux[j].keys()
+            if communs:
+                m = max(communs, key=lambda c: (min(morceaux[i][c][1], morceaux[j][c][1]), morceaux[i][c][1] + morceaux[j][c][1], -c))
+                choix[i, j], choix[j, i] = morceaux[i][m][0], morceaux[j][m][0]
+    used = np.concatenate([princ, np.setdiff1d(np.unique(choix[choix >= 0]), princ)])
+    place = np.full(int(anchors.index.max()) + 2, -1, dtype=np.int64)
+    place[used] = np.arange(len(used))
+    return {"zones": zones, "used": used, "pair": np.where(choix >= 0, place[np.maximum(choix, 0)], -1)}
 
 
 # ---------------------------------------------------------------- graphe et recherche des chemins
@@ -427,22 +467,29 @@ def run(settings: Settings, config: dict, log=None) -> dict:
     if log:
         log.info(f"Franchissements : {len(crois['edge'])} couples tronçon-rivière, {int(crois['count'].sum())} croisements, sur {len(np.unique(crois['edge']))} tronçons")
 
-    ancres = choose_anchors(villages, population)
-    Z = len(ancres)
+    toutes = piece_anchors(villages, population)
+    plan = pair_plan(toutes)
+    util = toutes.loc[plan["used"]].reset_index(drop=True)             # localités utilisées : d'abord la principale de chaque zone, puis les localités de repli
+    Z, nU, P = len(plan["zones"]), len(util), plan["pair"]
+    ancres = util.iloc[:Z]
+    avec = (P >= 0) & (P.T >= 0)
+    de, vers = np.maximum(P, 0), np.maximum(P.T, 0)                    # pour la paire (i, j) : localité de la zone i, localité de la zone j
 
     def avance(fait, total, secondes):
         if log and (fait % 20 == 0 or fait == total):
-            log.info(f"  axes : {fait}/{total} zones de départ, {secondes:.0f} s")
+            log.info(f"  axes : {fait}/{total} localités de départ, {secondes:.0f} s")
 
-    calc = zone_axes(g["u"], g["v"], g["length_m"], couts["cost"], couts["imputed"], pont, crois, n_nodes, ancres["edge_id"].to_numpy(), ancres["edge_offset_m"].to_numpy(),
+    calc = zone_axes(g["u"], g["v"], g["length_m"], couts["cost"], couts["imputed"], pont, crois, n_nodes, util["edge_id"].to_numpy(), util["edge_offset_m"].to_numpy(),
                      cle, int(cfg.get("batch", 8)), avance)
-    S = calc["stats"]
+    S = {k: np.where(avec, m[de, vers], np.nan if m.dtype.kind == "f" else -1) for k, m in calc["stats"].items()}
     relie = np.isfinite(S["km"])
+    rivieres_de = lambda a, b: calc["rivers"][P[a, b]][P[b, a]] if avec[a, b] else None      # noqa: E731
+    repli = (P >= Z) & relie                                           # la zone i ne part pas de sa localité principale pour sa paire avec j
 
     # ---- tracés pour la page
     u2, v2, virtuel, part = calc["u"], calc["v"], calc["virtual"], calc["part"]
-    ae = ancres["edge_id"].to_numpy().astype(np.int64)
-    ax, ay = ancres["snap_lon"].to_numpy(dtype=float), ancres["snap_lat"].to_numpy(dtype=float)
+    ae = util["edge_id"].to_numpy().astype(np.int64)
+    ax, ay = util["snap_lon"].to_numpy(dtype=float), util["snap_lat"].to_numpy(dtype=float)
 
     def ligne(e: int) -> np.ndarray:
         return np.column_stack([lon[g["start"][e]:g["end"][e] + 1], lat[g["start"][e]:g["end"][e] + 1]])
@@ -452,8 +499,8 @@ def run(settings: Settings, config: dict, log=None) -> dict:
             p = ligne(e)
             return p if int(g["u"][e]) == depuis else p[::-1]
         k = e - E
-        if k < 2 * Z:                                                  # du point d'accroche vers un bout du tronçon de la localité
-            z, vers_u = (k, True) if k < Z else (k - Z, False)
+        if k < 2 * nU:                                                 # du point d'accroche vers un bout du tronçon de la localité
+            z, vers_u = (k, True) if k < nU else (k - nU, False)
             p = cut_polyline(ligne(int(ae[z])), float(part[z]), vers_u)
             p[0] = (ax[z], ay[z])
             return p if depuis == int(virtuel[z]) else p[::-1]
@@ -466,7 +513,7 @@ def run(settings: Settings, config: dict, log=None) -> dict:
     na, nb = np.array([l["na"] for l in L], dtype=np.int64), np.array([l["nb"] for l in L], dtype=np.int64)
     prem, dern = np.array([l["first"] for l in L], dtype=np.int64), np.array([l["last"] for l in L], dtype=np.int64)
     ra, rb = np.array([l["a"] for l in L], dtype=np.int32), np.array([l["b"] for l in L], dtype=np.int32)
-    plein = np.full(n_nodes + Z, -1, dtype=np.int64)
+    plein = np.full(n_nodes + nU, -1, dtype=np.int64)
     enfants, parents, lignes_arbre, bornes = [], [], [], [0]
     for a in calc["trees"]:
         plein[a["nodes"]] = a["parent"]
@@ -482,14 +529,16 @@ def run(settings: Settings, config: dict, log=None) -> dict:
     riv_bornes, riv_ids = [0], []
     for i in range(Z):
         for j in range(Z):
-            r = calc["rivers"][i][j]
+            r = rivieres_de(i, j)
             if r is not None and len(r):
                 riv_ids.append(r[r < len(libelles)])                   # seules les rivières nommées sont gardées par leur nom ; les autres sont comptées
             riv_bornes.append(riv_bornes[-1] + (len(riv_ids[-1]) if r is not None and len(r) else 0))
-    np.savez_compressed(res_dir / "zone_axes.npz", zs_id=ancres["zs_id"].to_numpy(dtype=str), km=S["km"].astype(np.float32), minutes=S["minutes"].astype(np.float32),
+    zone_de = np.array([plan["zones"].index(z) for z in util["zs_id"]], dtype=np.int32)
+    np.savez_compressed(res_dir / "zone_axes.npz", zs_id=np.array(plan["zones"], dtype=str), km=S["km"].astype(np.float32), minutes=S["minutes"].astype(np.float32),
                         imputed_km=S["imputed_km"].astype(np.float32), bridges=S["bridges"].astype(np.int16), rivers=S["rivers"].astype(np.int16), crossings=S["crossings"].astype(np.int16),
                         crossings_on_bridge=S["crossings_on_bridge"].astype(np.int16), river_names=libelles.astype(str), pair_river_offsets=np.array(riv_bornes, dtype=np.int64),
                         pair_river_ids=(np.concatenate(riv_ids) if riv_ids else np.zeros(0)).astype(np.int32),
+                        pair_anchor=np.where(relie, P, -1).astype(np.int16), anchor_zone=zone_de,
                         line_points=(np.vstack(pts) if pts else np.zeros((0, 2), dtype=np.int32)), line_offsets=decal, line_a=ra, line_b=rb,
                         anchor_node=np.array([sq["rank"][int(n)] if int(n) in sq["rank"] else -1 for n in virtuel], dtype=np.int32),
                         tree_offsets=np.array(bornes, dtype=np.int64), tree_child=np.concatenate(enfants).astype(np.int32) if enfants else np.zeros(0, dtype=np.int32),
@@ -497,17 +546,20 @@ def run(settings: Settings, config: dict, log=None) -> dict:
                         tree_line=np.concatenate(lignes_arbre) if lignes_arbre else np.zeros(0, dtype=np.int32))
 
     # ---- tableaux
-    a_csv = ancres[["zs_id", "zs_name", "province_name", "village_id", "village_name", "settlement_type", "population", "snap_lon", "snap_lat", "snap_distance_m", "component",
-                    "in_main_component", "most_populated", "most_populated_name", "component_population_share"]].copy()
+    a_csv = util[["zs_id", "zs_name", "province_name", "village_id", "village_name", "settlement_type", "population", "snap_lon", "snap_lat", "snap_distance_m", "component",
+                  "in_main_component", "principal", "most_populated", "most_populated_name", "component_population_share"]].copy()
     a_csv["population"] = a_csv["population"].round(0)
     a_csv["value_nature"] = CALCULATED
     a_csv.to_csv(res_dir / "zone_axes_anchors.csv", index=False)
     i, j = np.triu_indices(Z, 1)
-    nom_riv = lambda a, b: " ; ".join(libelles[r[r < len(libelles)]]) if (r := calc["rivers"][a][b]) is not None and len(r) else ""      # noqa: E731
+    la, lb = np.where(relie[i, j], P[i, j], i), np.where(relie[i, j], P[j, i], j)      # sans axe : les localités principales sont nommées
+    nom_riv = lambda a, b: " ; ".join(libelles[r[r < len(libelles)]]) if (r := rivieres_de(a, b)) is not None and len(r) else ""      # noqa: E731
+    noms_l, parts_l = util["village_name"].to_numpy(), util["component_population_share"].to_numpy()
     paires = pd.DataFrame({
-        "zs_id_a": ancres["zs_id"].to_numpy()[i], "zs_name_a": ancres["zs_name"].to_numpy()[i], "province_a": ancres["province_name"].to_numpy()[i], "locality_a": ancres["village_name"].to_numpy()[i],
-        "zs_id_b": ancres["zs_id"].to_numpy()[j], "zs_name_b": ancres["zs_name"].to_numpy()[j], "province_b": ancres["province_name"].to_numpy()[j], "locality_b": ancres["village_name"].to_numpy()[j],
-        "connected": relie[i, j], "km": np.round(S["km"][i, j], 1), "travel_minutes": np.round(S["minutes"][i, j], 1),
+        "zs_id_a": ancres["zs_id"].to_numpy()[i], "zs_name_a": ancres["zs_name"].to_numpy()[i], "province_a": ancres["province_name"].to_numpy()[i], "locality_a": noms_l[la],
+        "zs_id_b": ancres["zs_id"].to_numpy()[j], "zs_name_b": ancres["zs_name"].to_numpy()[j], "province_b": ancres["province_name"].to_numpy()[j], "locality_b": noms_l[lb],
+        "connected": relie[i, j], "fallback_a": repli[i, j], "fallback_b": repli[j, i], "population_share_a": parts_l[la], "population_share_b": parts_l[lb],
+        "km": np.round(S["km"][i, j], 1), "travel_minutes": np.round(S["minutes"][i, j], 1),
         "bridges": np.where(relie[i, j], S["bridges"][i, j], -1), "rivers": np.where(relie[i, j], S["rivers"][i, j], -1), "river_crossings": np.where(relie[i, j], S["crossings"][i, j], -1),
         "crossings_on_bridge": np.where(relie[i, j], S["crossings_on_bridge"][i, j], -1), "imputed_time_km": np.round(S["imputed_km"][i, j], 1),
         "river_names": [nom_riv(a, b) for a, b in zip(i, j)]})
@@ -522,13 +574,21 @@ def run(settings: Settings, config: dict, log=None) -> dict:
     atteintes = relie.sum(axis=1)
     hors = [{"zone": r.zs_name, "province": r.province_name, "locality": r.village_name, "zones_reached": int(atteintes[k])}
             for k, r in enumerate(ancres.itertuples()) if not r.in_main_component]
+    en_repli = repli[i, j] | repli[j, i]
+    petite = np.minimum(parts_l[la], parts_l[lb])
     rapport = {
         "generated_at": now_iso(),
         "anchors": {"rule": "localité la plus peuplée de la zone, parmi celles rattachées au morceau de réseau qui dessert le plus d'habitants de la zone", "zones": int(Z),
                     "not_the_most_populated": [{"zone": r.zs_name, "province": r.province_name, "retained": r.village_name, "most_populated": r.most_populated_name,
                                                 "share_of_zone_population_on_retained_piece": float(r.component_population_share)} for r in changes.itertuples()],
                     "outside_main_component": int((~ancres["in_main_component"]).sum()), "outside_main_component_zones": hors},
-        "pairs": {"total": int(len(i)), "connected": int(relie[i, j].sum()), "not_connected": int((~relie[i, j]).sum()),
+        "fallback": {"rule": "quand les localités principales de deux zones ne sont pas sur le même morceau de réseau, l'axe relie, sur le morceau commun aux deux zones qui "
+                             "dessert la plus grande part d'habitants de la zone la moins bien servie, la localité la plus peuplée de chaque zone",
+                     "localities": int(nU - Z), "zones_with_fallback_locality": int(len(np.unique(zone_de[Z:]))), "pairs": int(en_repli.sum()),
+                     "pairs_where_a_locality_serves_under_1_percent": int((en_repli & (petite < 0.01)).sum()),
+                     "pairs_where_a_locality_serves_under_10_percent": int((en_repli & (petite < 0.10)).sum())},
+        "pairs": {"total": int(len(i)), "connected": int(relie[i, j].sum()), "connected_between_main_localities": int((relie[i, j] & ~en_repli).sum()),
+                  "connected_by_fallback": int(en_repli.sum()), "not_connected": int((~relie[i, j]).sum()),
                   "km_median": round(float(np.median(km)), 1) if len(km) else None, "km_max": round(float(km.max()), 1) if len(km) else None,
                   "hours_median": round(float(np.median(S["minutes"][i, j][relie[i, j]])) / 60, 1) if len(km) else None,
                   "with_bridge": int((S["bridges"][i, j] > 0).sum()), "with_river": int((S["rivers"][i, j] > 0).sum()),
@@ -542,12 +602,14 @@ def run(settings: Settings, config: dict, log=None) -> dict:
         "drawing": {"lines": int(len(L)), "points": int(decal[-1]), "nodes": int(len(sq["nodes"])), "used_edges": int(calc["used"].sum()), "tree_entries": int(bornes[-1]),
                     "simplify_tolerance_deg": float(cfg.get("simplify_tolerance_deg", 0.0003))},
         "method": ["Une localité par zone : la plus peuplée (voir anchors.rule), à son point d'accroche sur le réseau ; aucun centroïde.",
+                   "Si les localités de deux zones ne sont reliées par aucune route, repli sur la localité la plus peuplée de chaque zone qui est reliée à l'autre (voir fallback.rule) ; la paire le signale.",
                    "Axe : chemin le plus rapide d'après le temps de parcours des tronçons (surface de friction ; tronçon sans temps : vitesse médiane de sa province et de sa classe).",
                    "Distance parcourue : longueur de ce chemin. Ponts : voies portant l'attribut bridge, des tronçons de pont qui se suivent comptant pour un. Rivières : lignes de type river coupées par le chemin."],
         "limits": LIMITS, "outputs": ["zone_axes.csv", "zone_axes_anchors.csv", "zone_axes.npz"]}
     (res_dir / "zone_axes_report.json").write_text(json.dumps(rapport, ensure_ascii=False, indent=2), encoding="utf-8")
     if log:
-        log.info(f"Axes : {rapport['pairs']['connected']} paires reliées sur {rapport['pairs']['total']} ; distance médiane {rapport['pairs']['km_median']} km ; tracés : {len(L)} lignes, {int(decal[-1])} points")
+        log.info(f"Axes : {rapport['pairs']['connected']} paires reliées sur {rapport['pairs']['total']}, dont {rapport['pairs']['connected_by_fallback']} par une localité de repli ; "
+                 f"distance médiane {rapport['pairs']['km_median']} km ; tracés : {len(L)} lignes, {int(decal[-1])} points")
     return rapport
 
 

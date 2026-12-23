@@ -1000,15 +1000,21 @@ function axeLieu(D, id) {                      // localité de départ ou d'arri
   if (!A) return null;
   if (!A._rang) { A._rang = {}; A.ids.forEach(function (z, k) { A._rang[z] = k; }); }
   var k = A._rang[id], l = k == null ? null : A.places[k];
-  return l ? {nom: l[0], lon: l[1], lat: l[2], population: l[3], plusPeuplee: !!l[4], autre: l[5], part: l[6], principal: !!l[7]} : null;
+  return l ? {nom: l[0], lon: l[1], lat: l[2], population: l[3], plusPeuplee: !!l[4], autre: l[5], part: l[6], principal: !!l[7], cle: id} : null;
+}
+function axeRepli(A, k, principale) {          // localité de repli d'une zone : la plus peuplée de ses localités reliées à l'autre zone, quand sa localité principale ne l'est pas
+  var l = A.alt[k];
+  return {nom: l[1], lon: l[2], lat: l[3], population: l[4], part: l[5], repli: true, plusPeuplee: false, autre: null, principal: true, principaleNom: principale.nom, cle: A.ids[l[0]] + "~" + k};
 }
 function axePaire(D, a, b) {                   // {relie, km, minutes, ponts, rivieres, franchissements, surPont, de, vers} ; sans axe, tout sauf les localités reste manquant ; null si le calcul n'a pas ces zones
   var A = axes(D), la = axeLieu(D, a), lb = axeLieu(D, b);
   if (!A || !la || !lb || a === b) return null;
   var i = A._rang[a], j = A._rang[b], n = A.ids.length;
   if (i > j) { var x = i; i = j; j = x; }
-  var k = i * (2 * n - i - 1) / 2 + (j - i - 1);
-  return {relie: A.km[k] != null, km: A.km[k], minutes: A.minutes[k], ponts: A.bridges[k], rivieres: A.rivers[k], franchissements: A.crossings[k], surPont: A.on_bridge[k], de: la, vers: lb};
+  var k = i * (2 * n - i - 1) / 2 + (j - i - 1), f = A.fallback_pairs && A.alt ? A.fallback_pairs[k] : null, premier = A._rang[a] < A._rang[b];      // f : [repli de la première zone ou -1, repli de la seconde ou -1]
+  var ra = f ? f[premier ? 0 : 1] : -1, rb = f ? f[premier ? 1 : 0] : -1;
+  return {relie: A.km[k] != null, km: A.km[k], minutes: A.minutes[k], ponts: A.bridges[k], rivieres: A.rivers[k], franchissements: A.crossings[k], surPont: A.on_bridge[k],
+          de: ra >= 0 ? axeRepli(A, ra, la) : la, vers: rb >= 0 ? axeRepli(A, rb, lb) : lb, repli: ra >= 0 || rb >= 0};
 }
 function axeSelection(D, st) {                 // paire choisie dans « Départ et arrivée », affichage « Distance » : son axe ; null sinon
   if (!axes(D) || modeReseau(D, st) !== "od" || odAffichage(D, st) !== "distance") return null;
@@ -1021,10 +1027,12 @@ function axeLigne(S, k) {                      // tracé d'une ligne du réseau 
   return S._xy[k];
 }
 function axeTrace(D, a, b) {                   // tracé de l'axe, de la localité de la zone a à celle de la zone b : {xy: [lon, lat…], rivieres: [noms, dans l'ordre du trajet]} ; null tant que les fichiers ne sont pas lus, ou sans axe
-  var S = root.EMIP_AXES, T = root.EMIP_AXE && root.EMIP_AXE[a];
-  if (!S || !T || S.z[a] == null || S.z[b] == null) return null;
+  var P = axePaire(D, a, b);
+  if (!P || !P.relie) return null;
+  var S = root.EMIP_AXES, T = root.EMIP_AXE && root.EMIP_AXE[P.de.cle];      // l'arbre des axes est celui de la localité de départ de cette paire (la principale de la zone, ou sa localité de repli)
+  if (!S || !T || S.z[P.de.cle] == null || S.z[P.vers.cle] == null) return null;
   if (!T._parent) { T._parent = {}; for (var k = 0; k < T.t.length; k += 3) T._parent[T.t[k]] = [T.t[k + 1], T.t[k + 2]]; }
-  var n = S.z[b], fin = S.z[a], xy = [], pas = 0;
+  var n = S.z[P.vers.cle], fin = S.z[P.de.cle], xy = [], pas = 0;
   while (n !== fin) {                          // de la localité d'arrivée, nœud après nœud, jusqu'à la localité de départ
     var q = T._parent[n];
     if (!q || ++pas > S.l.length) return null;
@@ -1126,7 +1134,8 @@ function odAxes(D, st, L, h, depart, arrivee) {        // affichage « Distance 
   var mesures = function (p) { var r = p && p.relie; return [r ? p.km : null, r ? p.minutes / 60 : null, r ? p.ponts : null, r ? p.rivieres : null]; };
   var parKm = function (i) { return function (x, y) { return (x[i] == null) - (y[i] == null) || x[i] - y[i]; }; };
   var regle = "Chaque zone est prise à sa localité la plus peuplée ; l'axe est le chemin le plus rapide par la route entre les deux localités, et la distance est la longueur de ce chemin. "
-    + "Ponts et rivières : ceux relevés dans OpenStreetMap. Une paire sans valeur n'a aucune route continue entre ses deux localités.";
+    + "Quand la localité la plus peuplée d'une zone n'est reliée à l'autre zone par aucune route, l'axe part de la plus peuplée de ses localités qui le sont (« repli »). "
+    + "Ponts et rivières : ceux relevés dans OpenStreetMap. Une paire sans valeur n'a aucune route continue entre les localités des deux zones.";
   if (!ref) {                                   // aucune zone choisie : pour chaque zone de départ (par ordre alphabétique), les zones d'arrivée de la plus proche à la plus éloignée
     var paires = [];
     E.A.slice().sort(function (x, y) { return nom(x).localeCompare(nom(y), "fr") || prov(x).localeCompare(prov(y), "fr"); }).forEach(function (x) {
@@ -1152,13 +1161,20 @@ function odAxes(D, st, L, h, depart, arrivee) {        // affichage « Distance 
     legende.push(["#1f4e9e", "localité d'où partent les axes : " + lr.nom]);
   }
   if (P) h += axeGrand(P, P.de.nom + " (" + nom(c.a) + ")", P.vers.nom + " (" + nom(c.b) + ")");
+  if (P && P.relie && P.repli) {                // axe de repli : dit en clair au-dessus de la carte, avec la part de la zone que dessert la localité prise
+    var parRepli = function (l, id, autreId) {
+      return !l.repli ? "" : "La localité la plus peuplée de la zone de santé " + deNom(nom(id)) + ", " + l.principaleNom + ", n'est reliée à la zone " + deNom(nom(autreId)) + " par aucune route : l'axe "
+        + (id === c.a ? "part de " : "arrive à ") + l.nom + ", la plus peuplée de ses localités qui le sont" + (l.part == null ? "" : " (" + nf(100 * l.part, l.part < 0.01 ? 1 : 0) + " % des habitants rattachés de la zone)") + ". ";
+    };
+    h += '<p class="vm-axe-repli"><b>Axe de repli.</b> ' + esc(parRepli(P.de, c.a, c.b) + parRepli(P.vers, c.b, c.a)) + "</p>";
+  }
   if (P && !P.relie) {
     var isolees = [[P.de, c.a], [P.vers, c.b]].filter(function (q) { return !q[0].principal; }).map(function (q) { return q[0].nom + " (" + nom(q[1]) + ")"; });
     h += note("Aucun axe routier continu entre " + lieuDe(P.de, c.a) + " et " + lieuDe(P.vers, c.b) + " dans le réseau d'OpenStreetMap : fleuve ou rivière sans pont relevé, bac, ou route non cartographiée. "
       + (isolees.length === 1 ? isolees[0] + " est sur une partie du réseau routier séparée du réseau principal. " : isolees.length === 2 ? isolees.join(" et ") + " sont sur des parties du réseau routier séparées du réseau principal. " : "")
       + "Aucune distance, aucun pont et aucune rivière ne sont donnés pour cette paire.");
   }
-  h += carteZones(D, {ids: new Set(Object.keys(noms)), valeurs: valeurs, libelle: "Distance parcourue depuis " + (lr ? lr.nom + ", " : "") + nom(ref) + " (km)", fmt: function (v) { return nfKm(v) + " km"; },
+  h += carteZones(D, {ids: new Set(Object.keys(noms)), valeurs: valeurs, libelle: "Distance parcourue depuis " + nom(ref) + " (km)", fmt: function (v) { return nfKm(v) + " km"; },
     accent: ref, accentOr: true, accent2: autre, legendeAccent2: c.a ? "zone d'arrivée" : "zone de départ", noms: [ref].concat(autre ? [autre] : []),
     cadre: T || (P && P.relie) ? new Set([c.a, c.b]) : restreint ? new Set(autres.concat([ref])) : null, cadreTraces: !!T,
     traces: T ? [{xy: T.xy, c: "#fff", w: 6.4}, {xy: T.xy, c: "#b8301f", w: 3.2}] : [], legendeTraces: T ? "axe le plus court par la route" : "", points: points, legendePoints: legende,
@@ -1167,8 +1183,8 @@ function odAxes(D, st, L, h, depart, arrivee) {        // affichage « Distance 
   var fiche = "";
   if (P) {
     var bout = function (l, id, role) {
-      return "<li><b>" + role + " :</b> " + esc(lieuDe(l, id)) + (l.plusPeuplee ? ", localité la plus peuplée de la zone" : "") + esc(habitants(l).replace(" — ", ", ")) + "."
-        + (l.plusPeuplee ? "" : " " + esc("La localité la plus peuplée de la zone, " + l.autre + ", est sur un bout de route isolé : l'axe part de la plus peuplée du morceau de réseau qui dessert "
+      return "<li><b>" + role + " :</b> " + esc(lieuDe(l, id)) + (l.plusPeuplee ? ", localité la plus peuplée de la zone" : l.repli ? ", localité de repli" : "") + esc(habitants(l).replace(" — ", ", ")) + "."
+        + (l.plusPeuplee || l.repli ? "" : " " + esc("La localité la plus peuplée de la zone, " + l.autre + ", est sur un bout de route isolé : l'axe part de la plus peuplée du morceau de réseau qui dessert "
             + (l.part == null ? "le plus d'habitants" : nf(100 * l.part, 0) + " % des habitants rattachés") + " de la zone.")) + "</li>";
     };
     fiche = "<ul class=\"vm-axe\">" + bout(P.de, c.a, "Départ") + bout(P.vers, c.b, "Arrivée");
@@ -1182,11 +1198,11 @@ function odAxes(D, st, L, h, depart, arrivee) {        // affichage « Distance 
   var colFlux = !avecFlux ? [] : sens === "depart" ? [["Flux publié départ → arrivée", 1, 0, nfFlux]] : sens === "arrivee" ? [["Flux publié arrivée → départ", 1, 0, nfFlux]]
     : [["Flux publié vers elle", 1, 0, nfFlux], ["Flux publié depuis elle", 1, 0, nfFlux]];
   var lignes = autres.map(function (id) {
-    var l = axeLieu(D, id);
-    return [nom(id), prov(id), l ? l.nom : null].concat(mesures(axePaire(D, ref, id)), !avecFlux ? [] : sens === "depart" ? [aller(id)] : sens === "arrivee" ? [retour(id)] : [vers(id), depuis(id)]);
+    var q = axePaire(D, ref, id), l = q ? q.vers : axeLieu(D, id);      // localité de la zone listée pour cette paire : sa principale, ou sa localité de repli
+    return [nom(id), prov(id), l ? l.nom + (l.repli ? " (repli)" : "") : null].concat(mesures(q), !avecFlux ? [] : sens === "depart" ? [aller(id)] : sens === "arrivee" ? [retour(id)] : [vers(id), depuis(id)]);
   }).sort(parKm(3));
   return carte(titre, h + fiche) + carte(c.a ? (c.b ? "Zone d'arrivée" : "Zones d'arrivée") : "Zones de départ",
-    tableau("od_axes", [[c.a ? "Zone d'arrivée" : "Zone de départ"], ["Province"], ["Localité la plus peuplée"]].concat(colonnes, colFlux), lignes, 200) + '<p class="vm-kpi-d">' + esc(regle) + "</p>");
+    tableau("od_axes", [[c.a ? "Zone d'arrivée" : "Zone de départ"], ["Province"], [c.a ? "Localité d'arrivée" : "Localité de départ"]].concat(colonnes, colFlux), lignes, 200) + '<p class="vm-kpi-d">' + esc(regle) + "</p>");
 }
 function odDistances(D, st, L, h, depart, arrivee) {   // affichage « Distance » : par la route, entre toutes les zones des provinces suivies, qu'un flux soit publié ou non
   if (axes(D)) return odAxes(D, st, L, h, depart, arrivee);      // axes calculés : la distance est celle de l'axe le plus court ; sinon, l'ancienne distance moyenne entre villages
@@ -3260,6 +3276,7 @@ function metListe(D) {
        ["Calcul, pas à pas", "etapes", [
          "Chaque zone est prise à sa localité la plus peuplée, à l'endroit exact où elle s'accroche à la route. Aucun centroïde.",
          "Quand le réseau d'une zone est en plusieurs morceaux, la localité est choisie sur le morceau qui dessert le plus d'habitants de la zone : une localité posée sur un bout de route isolé couperait toute la zone des autres.",
+         "Quand les localités de deux zones ne sont reliées par aucune route, repli : sur le morceau de réseau commun aux deux zones qui dessert la plus grande part d'habitants de la zone la moins bien servie, l'axe relie la localité la plus peuplée de chaque zone. La page le signale et donne la part de la zone que dessert la localité prise.",
          "L'axe est le chemin le plus rapide entre les deux localités, d'après le temps de trajet des tronçons.",
          "La distance parcourue est la longueur de ce chemin ; le temps de trajet est la somme des temps de ses tronçons.",
          "Ponts : tronçons de l'axe dont la voie porte l'attribut « bridge ». Des tronçons de pont qui se suivent comptent pour un pont.",
@@ -3270,6 +3287,7 @@ function metListe(D) {
          ["Morceau de réseau retenu dans une zone", "celui qui dessert le plus d'habitants de la zone", "convention"],
          ["Zones dont la localité retenue n'est pas la plus peuplée", !AX ? null : AX.anchors && AX.anchors.changed ? nf(AX.anchors.changed.length) + (AX.anchors.changed.length ? " : " + AX.anchors.changed.map(function (z) { return z.zone; }).join(", ") : "") : null, "constat"],
          ["Paires de zones reliées par un axe", AX && AX.pairs ? nf(AX.pairs.connected) + " sur " + nf(AX.pairs.total) : null, "constat"],
+         ["Dont paires reliées par une localité de repli", AX && AX.pairs && AX.pairs.by_fallback != null ? nf(AX.pairs.by_fallback) + (AX.fallback && AX.fallback.under_1_percent != null ? " ; dans " + nf(AX.fallback.under_1_percent) + " d'entre elles, une localité dessert moins de 1 % de sa zone" : "") : null, "constat"],
          ["Zones dont la localité est hors du réseau principal", !AX ? null : AX.anchors && AX.anchors.cut_off ? nf(AX.anchors.cut_off.length) + (AX.anchors.cut_off.length ? " : " + AX.anchors.cut_off.map(function (z) { return z.zone; }).join(", ") : "") : null, "constat"],
          ["Voies de pont relevées dans le réseau", AX && AX.osm && AX.osm.bridge_ways != null ? nf(AX.osm.bridge_ways) : null, "constat"],
          ["Rivières lues", AX && AX.osm && AX.osm.rivers != null ? nf(AX.osm.rivers) + (AX.osm.rivers_named != null ? ", dont " + nf(AX.osm.rivers_named) + " nommées" : "") : null, "constat"],
@@ -3776,18 +3794,18 @@ function demarrer() {
   }
   function chargerAxes() {                     // tracé de l'axe de la paire choisie : le réseau des axes (une fois) et l'arbre de la zone de départ, lus seulement quand ils servent
     var X = axeSelection(D, st), A = axes(D);
-    if (!X || !X.p.relie || !A.files || !A.files[X.a]) return;
+    if (!X || !X.p.relie || !A.files || !A.files[X.p.de.cle]) return;
     var lire = function (cle, fichier, deja) {
       if (deja || demandes[cle]) return;
       demandes[cle] = true;
       var s = doc.createElement("script");
       s.src = "data/axes/" + fichier;
-      s.onload = function () { if (root.EMIP_AXES && axeSelection(D, st) && root.EMIP_AXE && root.EMIP_AXE[axeSelection(D, st).a]) afficher(); };
+      s.onload = function () { var Y = axeSelection(D, st); if (root.EMIP_AXES && Y && root.EMIP_AXE && root.EMIP_AXE[Y.p.de.cle]) afficher(); };
       s.onerror = function () { var e = doc.getElementById("axe-attente"); if (e) e.textContent = "Tracé introuvable (data/axes/" + fichier + ") : relancer python -m src.monitoring.dashboard_export."; };
       doc.head.appendChild(s);
     };
     lire("axes", A.index, !!root.EMIP_AXES);
-    lire("axe:" + X.a, A.files[X.a], !!(root.EMIP_AXE && root.EMIP_AXE[X.a]));
+    lire("axe:" + X.p.de.cle, A.files[X.p.de.cle], !!(root.EMIP_AXE && root.EMIP_AXE[X.p.de.cle]));
   }
   var attente = null;
   root.addEventListener("resize", function () { clearTimeout(attente); attente = setTimeout(function () { tracerCanevas(); poserFonds(); }, 150); });
